@@ -8,6 +8,7 @@ use halo2_proofs::{
 };
 use log::{debug, warn};
 use maybe_rayon::prelude::{IntoParallelIterator, ParallelIterator};
+use instant::Instant;
 
 use crate::{
     circuit::CircuitError,
@@ -236,11 +237,15 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Table<F> {
             let input_path = cache_path.join("inputs");
             let output_path = cache_path.join("outputs");
             if cache_path.exists() {
+                let table_load_start = Instant::now();
                 log::info!("Loading lookup table from cache: {:?}", cache_path);
                 let (input_cache, output_cache) =
                     (Tensor::load(&input_path)?, Tensor::load(&output_path)?);
+                let table_load_elapsed = table_load_start.elapsed();
+                log::info!("lookup table load took {}.{}s", table_load_elapsed.as_secs(), table_load_elapsed.subsec_millis());
                 (input_cache, output_cache)
             } else {
+                let table_gen_start = Instant::now();
                 log::info!(
                     "Generating lookup table and saving to cache: {:?}",
                     cache_path
@@ -256,16 +261,23 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Table<F> {
                 let (inputs, evals) = gen_table()?;
                 inputs.save(&input_path)?;
                 evals.save(&output_path)?;
+                let table_gen_elapsed = table_gen_start.elapsed();
+                log::info!("lookup table generation took {}.{}s", table_gen_elapsed.as_secs(), table_gen_elapsed.subsec_millis());
 
                 (inputs, evals)
             }
         } else {
+            let table_gen_start = Instant::now();
             log::info!(
                 "Generating lookup table {} without cache",
                 self.nonlinearity.as_path()
             );
 
-            gen_table()?
+            let (inputs, evals) = gen_table()?;
+            let table_gen_elapsed = table_gen_start.elapsed();
+            log::info!("lookup table generation took {}.{}s", table_gen_elapsed.as_secs(), table_gen_elapsed.subsec_millis());
+
+            (inputs, evals)
         };
 
         let chunked_inputs = inputs.chunks(self.col_size);

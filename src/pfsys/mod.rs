@@ -586,6 +586,8 @@ where
     Scheme::Curve: Serialize + DeserializeOwned + SerdeObject,
     Scheme::ParamsProver: Send + Sync,
 {
+    let total_start = Instant::now();
+    
     let strategy = Strategy::new(params.verifier_params());
     let mut transcript = TranscriptWriterBuffer::<_, Scheme::Curve, _>::init(vec![]);
     #[cfg(feature = "det-prove")]
@@ -605,9 +607,10 @@ where
     );
 
     info!("proof started...");
-    // not wasm32 unknown
     let now = Instant::now();
 
+    // Time the actual proof creation
+    let proof_start = Instant::now();
     create_proof::<Scheme, P, _, _, TW, _>(
         params,
         pk,
@@ -616,8 +619,20 @@ where
         &mut rng,
         &mut transcript,
     )?;
+    let proof_elapsed = proof_start.elapsed();
+    info!("proof creation took {}.{}s", proof_elapsed.as_secs(), proof_elapsed.subsec_millis());
+
+    // Time the transcript finalization
+    let transcript_start = Instant::now();
     let proof = transcript.finalize();
+    let transcript_elapsed = transcript_start.elapsed();
+    info!("transcript finalization took {}.{}s", transcript_elapsed.as_secs(), transcript_elapsed.subsec_millis());
+
+    // Time the hex encoding
+    let hex_start = Instant::now();
     let hex_proof = format!("0x{}", hex::encode(&proof));
+    let hex_elapsed = hex_start.elapsed();
+    info!("hex encoding took {}.{}s", hex_elapsed.as_secs(), hex_elapsed.subsec_millis());
 
     let checkable_pf = Snark::new(
         protocol,
@@ -630,9 +645,10 @@ where
         Some(commitment),
     );
 
-    // sanity check that the generated proof is valid
+    // Time the verification if in safe mode
     if check_mode == CheckMode::SAFE {
         debug!("verifying generated proof");
+        let verify_start = Instant::now();
         let verifier_params = params.verifier_params();
         verify_proof_circuit::<V, Scheme, Strategy, E, TR>(
             &checkable_pf,
@@ -641,12 +657,18 @@ where
             strategy,
             verifier_params.n(),
         )?;
+        let verify_elapsed = verify_start.elapsed();
+        info!("proof verification took {}.{}s", verify_elapsed.as_secs(), verify_elapsed.subsec_millis());
     }
+    
     let elapsed = now.elapsed();
+    let total_elapsed = total_start.elapsed();
     info!(
-        "proof took {}.{}",
+        "proof took {}.{}s (total: {}.{}s)",
         elapsed.as_secs(),
-        elapsed.subsec_millis()
+        elapsed.subsec_millis(),
+        total_elapsed.as_secs(),
+        total_elapsed.subsec_millis()
     );
 
     Ok(checkable_pf)
@@ -823,8 +845,14 @@ where
     Scheme::Scalar: PrimeField + SerdeObject + FromUniformBytes<64>,
 {
     debug!("loading proving key from {:?}", path);
-    let start = instant::Instant::now();
+    let start = Instant::now();
+    
+    let file_open_start = Instant::now();
     let f = File::open(path.clone()).map_err(|e| PfsysError::LoadPk(format!("{}", e)))?;
+    let file_open_elapsed = file_open_start.elapsed();
+    info!("file open took {}.{}s", file_open_elapsed.as_secs(), file_open_elapsed.subsec_millis());
+    
+    let read_start = Instant::now();
     let mut reader = BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
     let pk = ProvingKey::<Scheme::Curve>::read::<_, C>(
         &mut reader,
@@ -832,8 +860,11 @@ where
         params,
     )
     .map_err(|e| PfsysError::LoadPk(format!("{}", e)))?;
+    let read_elapsed = read_start.elapsed();
+    info!("proving key read took {}.{}s", read_elapsed.as_secs(), read_elapsed.subsec_millis());
+    
     let elapsed = start.elapsed();
-    info!("loaded proving key in {:?}", elapsed);
+    info!("loaded proving key in {}.{}s", elapsed.as_secs(), elapsed.subsec_millis());
     Ok(pk)
 }
 

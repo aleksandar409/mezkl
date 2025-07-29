@@ -32,6 +32,7 @@ use halo2curves::ff::Field;
 use itertools::Itertools;
 use log::error;
 use log::{debug, info, trace};
+use instant::Instant;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -703,7 +704,7 @@ impl Model {
         run_args: &RunArgs,
         visibility: &VarVisibility,
     ) -> Result<ParsedNodes, GraphError> {
-        let start_time = instant::Instant::now();
+        let start_time = Instant::now();
 
         let (model, symbol_values) = Self::load_onnx_using_tract(reader, &run_args.variables)?;
 
@@ -1122,7 +1123,7 @@ impl Model {
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
         info!("model layout...");
 
-        let start_time = instant::Instant::now();
+        let start_time = Instant::now();
 
         let mut results = BTreeMap::<usize, Vec<ValTensor<Fp>>>::new();
 
@@ -1145,11 +1146,15 @@ impl Model {
 
         let instance_idx = vars.get_instance_idx();
 
+        let table_layout_start = Instant::now();
         config.base.layout_tables(layouter)?;
         config.base.layout_range_checks(layouter)?;
+        let table_layout_elapsed = table_layout_start.elapsed();
+        info!("table layout took {}.{}s", table_layout_elapsed.as_secs(), table_layout_elapsed.subsec_millis());
 
         let original_constants = constants.clone();
 
+        let region_start = Instant::now();
         let outputs = layouter.assign_region(
             || "model",
             |region| {
@@ -1218,9 +1223,11 @@ impl Model {
                 Ok(outputs)
             },
         )?;
+        let region_elapsed = region_start.elapsed();
+        info!("region assignment took {}.{}s", region_elapsed.as_secs(), region_elapsed.subsec_millis());
 
         let duration = start_time.elapsed();
-        trace!("model layout took: {:?}", duration);
+        info!("model layout took {}.{}s", duration.as_secs(), duration.subsec_millis());
 
         Ok(outputs)
     }
@@ -1270,7 +1277,7 @@ impl Model {
                 values.iter().map(|v| v.dims()).collect_vec()
             );
 
-            let start = instant::Instant::now();
+            let start = Instant::now();
             match &node {
                 NodeType::Node(n) => {
                     let res = if node.is_constant() && node.num_uses() == 1 {
@@ -1439,7 +1446,7 @@ impl Model {
     ) -> Result<DummyPassRes, GraphError> {
         debug!("calculating num of constraints using dummy model layout...");
 
-        let start_time = instant::Instant::now();
+        let start_time = Instant::now();
 
         let mut results = BTreeMap::<usize, Vec<ValTensor<Fp>>>::new();
 

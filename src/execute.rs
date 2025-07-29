@@ -1894,13 +1894,28 @@ pub(crate) fn prove(
     proof_type: ProofType,
     check_mode: CheckMode,
 ) -> Result<Snark<Fr, G1Affine>, EZKLError> {
+    let total_start = Instant::now();
+    
+    let witness_load_start = Instant::now();
     let data = GraphWitness::from_path(data_path)?;
+    let witness_load_elapsed = witness_load_start.elapsed();
+    info!("witness loading took {}.{}s", witness_load_elapsed.as_secs(), witness_load_elapsed.subsec_millis());
+    
+    let circuit_load_start = Instant::now();
     let mut circuit = GraphCircuit::load(compiled_circuit_path)?;
+    let circuit_load_elapsed = circuit_load_start.elapsed();
+    info!("circuit loading took {}.{}s", circuit_load_elapsed.as_secs(), circuit_load_elapsed.subsec_millis());
 
+    let witness_assign_start = Instant::now();
     circuit.load_graph_witness(&data)?;
+    let witness_assign_elapsed = witness_assign_start.elapsed();
+    info!("witness assignment took {}.{}s", witness_assign_elapsed.as_secs(), witness_assign_elapsed.subsec_millis());
 
+    let public_inputs_start = Instant::now();
     let pretty_public_inputs = circuit.pretty_public_inputs(&data)?;
     let public_inputs = circuit.prepare_public_inputs(&data)?;
+    let public_inputs_elapsed = public_inputs_start.elapsed();
+    info!("public inputs preparation took {}.{}s", public_inputs_elapsed.as_secs(), public_inputs_elapsed.subsec_millis());
 
     let circuit_settings = circuit.settings().clone();
 
@@ -1910,6 +1925,10 @@ pub(crate) fn prove(
 
     let commitment = circuit_settings.run_args.commitment.into();
     let logrows = circuit_settings.run_args.logrows;
+    
+    let total_elapsed = total_start.elapsed();
+    info!("prove setup took {}.{}s", total_elapsed.as_secs(), total_elapsed.subsec_millis());
+    
     // creates and verifies the proof
     let mut snark = match commitment {
         Commitments::KZG => {
