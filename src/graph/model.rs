@@ -1312,6 +1312,8 @@ impl Model {
 
                     if let Some(mut vt) = res {
                         vt.reshape(&node.out_dims()[0])?;
+                        // Update results immediately so subsequent nodes can access this result
+                        results.insert(*idx, vec![vt.clone()]);
                         optimized_results.insert(*idx, vec![vt.clone()]);
                         debug!("------------ output node {:?}: {:?}", idx, vt.show());
                     }
@@ -1422,6 +1424,8 @@ impl Model {
                         full_results.iter().map(|x| x.show()).collect_vec()
                     );
 
+                    // Update results immediately so subsequent nodes can access this result
+                    results.insert(*idx, full_results.clone());
                     optimized_results.insert(*idx, full_results);
                 }
             }
@@ -1429,9 +1433,8 @@ impl Model {
         }
         log::info!("layout of nodes took :::::::::::: {:?}", start_time.elapsed());
 
-        // Use optimized_results instead of results to avoid conflicts
-        results.extend(optimized_results);
-        results.extend(orig_inputs);
+        // Results map is already updated during the loop, no need to extend here
+        // The optimized_results was just for tracking, but results is already current
 
         let output_nodes = self.graph.outputs.iter();
         debug!(
