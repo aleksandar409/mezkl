@@ -1236,7 +1236,7 @@ impl Model {
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
         // Pre-allocate with known capacity to avoid reallocations
-        let node_count = self.graph.nodes.len();
+        let _node_count = self.graph.nodes.len();
         let mut optimized_results = BTreeMap::new();
         
         // Cache input indices for faster lookups
@@ -1389,7 +1389,7 @@ impl Model {
                         let mut pre_stacked_outlets = outlets;
                         pre_stacked_outlets.extend(stacked_outlets);
 
-                        let outlets: Vec<_> = pre_stacked_outlets.into_values().collect();
+                        let outlets: Vec<_> = pre_stacked_outlets.values().cloned().collect();
                         full_results = pre_stacked_outlets.into_values().collect();
 
                         let output_states = output_state_idx(output_mappings);
