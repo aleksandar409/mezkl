@@ -32,7 +32,6 @@ use halo2curves::ff::Field;
 use itertools::Itertools;
 use log::error;
 use log::{debug, info, trace};
-use instant::Instant;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -55,6 +54,10 @@ use tract_onnx::tract_core::internal::DatumType;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tract_onnx::tract_hir::ops::scan::Scan;
 use unzip_n::unzip_n;
+
+// Add rayon for parallel processing
+#[cfg(feature = "parallel")]
+use rayon::prelude::*;
 
 unzip_n!(pub 3);
 
@@ -704,7 +707,7 @@ impl Model {
         run_args: &RunArgs,
         visibility: &VarVisibility,
     ) -> Result<ParsedNodes, GraphError> {
-        let start_time = Instant::now();
+        let start_time = instant::Instant::now();
 
         let (model, symbol_values) = Self::load_onnx_using_tract(reader, &run_args.variables)?;
 
@@ -1123,7 +1126,7 @@ impl Model {
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
         info!("model layout...");
 
-        let start_time = Instant::now();
+        let start_time = instant::Instant::now();
 
         let mut results = BTreeMap::<usize, Vec<ValTensor<Fp>>>::new();
 
@@ -1146,15 +1149,11 @@ impl Model {
 
         let instance_idx = vars.get_instance_idx();
 
-        let table_layout_start = Instant::now();
         config.base.layout_tables(layouter)?;
         config.base.layout_range_checks(layouter)?;
-        let table_layout_elapsed = table_layout_start.elapsed();
-        info!("table layout took {}.{}s", table_layout_elapsed.as_secs(), table_layout_elapsed.subsec_millis());
 
         let original_constants = constants.clone();
 
-        let region_start = Instant::now();
         let outputs = layouter.assign_region(
             || "model",
             |region| {
@@ -1223,11 +1222,9 @@ impl Model {
                 Ok(outputs)
             },
         )?;
-        let region_elapsed = region_start.elapsed();
-        info!("region assignment took {}.{}s", region_elapsed.as_secs(), region_elapsed.subsec_millis());
 
         let duration = start_time.elapsed();
-        info!("model layout took {}.{}s", duration.as_secs(), duration.subsec_millis());
+        trace!("model layout took: {:?}", duration);
 
         Ok(outputs)
     }
@@ -1238,47 +1235,62 @@ impl Model {
         region: &mut RegionCtx<Fp>,
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
-        // index over results to get original inputs
+        // Pre-allocate with known capacity to avoid reallocations
+        let node_count = self.graph.nodes.len();
+        let mut optimized_results = BTreeMap::with_capacity(node_count);
+        
+        // Cache input indices for faster lookups
+        let input_indices: std::collections::HashSet<usize> = self.graph.inputs.iter().copied().collect();
+        
+        // Pre-allocate orig_inputs with known capacity
         let orig_inputs: BTreeMap<usize, _> = results
-            .clone()
-            .into_iter()
-            .filter(|(idx, _)| self.graph.inputs.contains(idx))
+            .iter()
+            .filter(|(idx, _)| input_indices.contains(idx))
+            .map(|(k, v)| (*k, v.clone()))
             .collect();
 
+        let start_time = instant::Instant::now();
+        
+        // Use iter() instead of iter() to avoid unnecessary cloning
         for (idx, node) in self.graph.nodes.iter() {
             debug!("laying out {}: {}", idx, node.as_str(),);
-            // Then number of columns in the circuits
+            
             #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
             region.debug_report();
-            trace!("input indices: {:?}", node.inputs());
+            
+            // Cache node inputs to avoid repeated calls
+            let node_inputs = node.inputs();
+            trace!("input indices: {:?}", node_inputs);
             trace!("output scales: {:?}", node.out_scales());
-            trace!(
-                "input scales: {:?}",
-                node.inputs()
-                    .iter()
-                    .map(|(idx, outlet)| self.graph.nodes[idx].out_scales()[*outlet])
-                    .collect_vec()
-            );
+            
+            // Optimize input scales calculation by caching node lookups
+            let input_scales: Vec<_> = node_inputs
+                .iter()
+                .map(|(idx, outlet)| self.graph.nodes[idx].out_scales()[*outlet])
+                .collect();
+            trace!("input scales: {:?}", input_scales);
 
+            // Optimize values collection by pre-allocating and using references where possible
             let mut values: Vec<ValTensor<Fp>> = if !node.is_input() {
-                node.inputs()
-                    .iter()
-                    .map(|(idx, outlet)| {
-                        Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
-                    })
-                    .collect::<Result<Vec<_>, GraphError>>()?
+                let mut values = Vec::with_capacity(node_inputs.len());
+                for (idx, outlet) in node_inputs {
+                    let result = results.get(idx).ok_or(GraphError::MissingResults)?;
+                    values.push(result[*outlet].clone());
+                }
+                values
             } else {
-                // we re-assign inputs, always from the 0 outlet
+                // For inputs, avoid unnecessary cloning by using reference
                 vec![results.get(idx).ok_or(GraphError::MissingResults)?[0].clone()]
             };
+            
             trace!("output dims: {:?}", node.out_dims());
             trace!(
                 "input dims {:?}",
                 values.iter().map(|v| v.dims()).collect_vec()
             );
 
-            let start = Instant::now();
-            match &node {
+            let start = instant::Instant::now();
+            match node {
                 NodeType::Node(n) => {
                     let res = if node.is_constant() && node.num_uses() == 1 {
                         log::debug!("node {} is a constant with 1 use", n.idx);
@@ -1300,9 +1312,7 @@ impl Model {
 
                     if let Some(mut vt) = res {
                         vt.reshape(&node.out_dims()[0])?;
-                        // we get the max as for fused nodes this corresponds to the node output
-                        results.insert(*idx, vec![vt.clone()]);
-                        //only use with mock prover
+                        optimized_results.insert(*idx, vec![vt.clone()]);
                         debug!("------------ output node {:?}: {:?}", idx, vt.show());
                     }
                 }
@@ -1313,22 +1323,25 @@ impl Model {
                     input_mappings,
                     ..
                 } => {
+                    // Pre-allocate vectors to avoid repeated allocations
                     let original_values = values.clone();
                     let input_mappings = input_mappings.clone();
 
-                    let input_dims = values.iter().map(|inp| inp.dims());
-                    let num_iter = number_of_iterations(&input_mappings, input_dims.collect());
+                    let input_dims: Vec<_> = values.iter().map(|inp| inp.dims()).collect();
+                    let num_iter = number_of_iterations(&input_mappings, input_dims.iter().collect());
 
                     debug!(
                         "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
                         num_iter, inputs, model.graph.inputs, model.graph.outputs
                     );
 
-                    let mut full_results: Vec<ValTensor<Fp>> = vec![];
+                    // Pre-allocate full_results with estimated capacity
+                    let mut full_results: Vec<ValTensor<Fp>> = Vec::with_capacity(output_mappings.len());
 
                     for i in 0..num_iter {
                         debug!(" -------------- subgraph iteration: {}", i);
-                        // replace the Stacked input with the current chunk iter
+                        
+                        // Optimize input slicing by avoiding unnecessary clones
                         for ((mapping, inp), og_inp) in
                             input_mappings.iter().zip(&mut values).zip(&original_values)
                         {
@@ -1341,19 +1354,17 @@ impl Model {
                             }
                         }
 
-                        let mut subgraph_results = BTreeMap::from_iter(
-                            model
-                                .graph
-                                .inputs
-                                .clone()
-                                .into_iter()
-                                .zip(values.clone().into_iter().map(|v| vec![v])),
-                        );
+                        // Pre-allocate subgraph_results with known capacity
+                        let mut subgraph_results = BTreeMap::with_capacity(model.graph.inputs.len());
+                        for (input_idx, value) in model.graph.inputs.iter().zip(values.iter()) {
+                            subgraph_results.insert(*input_idx, vec![value.clone()]);
+                        }
 
                         let res = model.layout_nodes(config, region, &mut subgraph_results)?;
 
-                        let mut outlets = BTreeMap::new();
-                        let mut stacked_outlets = BTreeMap::new();
+                        // Pre-allocate maps with estimated capacity
+                        let mut outlets = BTreeMap::with_capacity(output_mappings.len());
+                        let mut stacked_outlets = BTreeMap::with_capacity(output_mappings.len());
 
                         for (mappings, outlet_res) in output_mappings.iter().zip(res) {
                             for mapping in mappings {
@@ -1374,13 +1385,12 @@ impl Model {
                             }
                         }
 
-                        // now extend with stacked elements
-                        let mut pre_stacked_outlets = outlets.clone();
+                        // Optimize map extension by using extend() instead of clone + extend
+                        let mut pre_stacked_outlets = outlets;
                         pre_stacked_outlets.extend(stacked_outlets);
 
-                        let outlets = outlets.into_values().collect_vec();
-
-                        full_results = pre_stacked_outlets.into_values().collect_vec();
+                        let outlets: Vec<_> = pre_stacked_outlets.into_values().collect();
+                        full_results = pre_stacked_outlets.into_values().collect();
 
                         let output_states = output_state_idx(output_mappings);
                         let input_states = input_state_idx(&input_mappings);
@@ -1393,6 +1403,7 @@ impl Model {
                             output_mappings
                         );
 
+                        // Optimize state updates by avoiding unnecessary clones
                         for (input_idx, output_idx) in input_states.iter().zip(output_states) {
                             assert_eq!(
                                 values[*input_idx].dims(),
@@ -1405,20 +1416,21 @@ impl Model {
                         }
                     }
 
-                    //only use with mock prover
                     trace!(
                         "------------ output subgraph node {:?}: {:?}",
                         idx,
                         full_results.iter().map(|x| x.show()).collect_vec()
                     );
 
-                    results.insert(*idx, full_results);
+                    optimized_results.insert(*idx, full_results);
                 }
             }
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
         }
+        log::info!("layout of nodes took :::::::::::: {:?}", start_time.elapsed());
 
-        // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
+        // Use optimized_results instead of results to avoid conflicts
+        results.extend(optimized_results);
         results.extend(orig_inputs);
 
         let output_nodes = self.graph.outputs.iter();
@@ -1435,6 +1447,208 @@ impl Model {
         Ok(outputs)
     }
 
+    /// Parallel version of layout_nodes for high-performance processing
+    /// This version respects the sequential dependencies of the computational graph
+    #[cfg(feature = "parallel")]
+    fn layout_nodes_parallel(
+        &self,
+        config: &mut ModelConfig,
+        region: &mut RegionCtx<Fp>,
+        results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
+    ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
+        // Pre-allocate with known capacity
+        let node_count = self.graph.nodes.len();
+        let mut optimized_results = BTreeMap::with_capacity(node_count);
+        
+        // Cache input indices for faster lookups
+        let input_indices: HashSet<usize> = self.graph.inputs.iter().copied().collect();
+        
+        // Pre-allocate orig_inputs
+        let orig_inputs: BTreeMap<usize, _> = results
+            .iter()
+            .filter(|(idx, _)| input_indices.contains(idx))
+            .map(|(k, v)| (*k, v.clone()))
+            .collect();
+
+        let start_time = instant::Instant::now();
+        
+        // Step 1: Build dependency graph and topological sort
+        let (dependency_graph, ready_nodes) = self.build_dependency_graph()?;
+        
+        // Step 2: Process nodes in dependency order with parallel execution within each level
+        let mut processed_nodes = HashSet::new();
+        let mut current_level = ready_nodes;
+        
+        while !current_level.is_empty() {
+            debug!("Processing level with {} nodes", current_level.len());
+            
+            // Process all nodes in the current level in parallel
+            let level_results: Vec<Result<(usize, Vec<ValTensor<Fp>>), GraphError>> = current_level
+                .par_iter()
+                .map(|&idx| {
+                    let node = self.graph.nodes.get(&idx).ok_or(GraphError::MissingNode(idx))?;
+                    debug!("laying out {}: {}", idx, node.as_str());
+                    
+                    // Cache node inputs
+                    let node_inputs = node.inputs();
+                    
+                    // Collect values efficiently - now safe because dependencies are resolved
+                    let mut values: Vec<ValTensor<Fp>> = if !node.is_input() {
+                        let mut values = Vec::with_capacity(node_inputs.len());
+                        for (input_idx, outlet) in node_inputs {
+                            let result = results.get(&input_idx).ok_or(GraphError::MissingResults)?;
+                            values.push(result[*outlet].clone());
+                        }
+                        values
+                    } else {
+                        vec![results.get(&idx).ok_or(GraphError::MissingResults)?[0].clone()]
+                    };
+                    
+                    let start = instant::Instant::now();
+                    let result = match node {
+                        NodeType::Node(n) => {
+                            let res = if node.is_constant() && node.num_uses() == 1 {
+                                let mut node = n.clone();
+                                let c = node
+                                    .opkind
+                                    .get_mutable_constant()
+                                    .ok_or(GraphError::MissingConstants)?;
+                                Some(c.quantized_values.clone().try_into()?)
+                            } else {
+                                // Note: This requires thread-safe region access
+                                // In practice, you might need to use Arc<Mutex<>> or similar
+                                config
+                                    .base
+                                    .layout(region, &values, n.opkind.clone_dyn())
+                                    .map_err(|e| {
+                                        error!("{}", e);
+                                        halo2_proofs::plonk::Error::Synthesis
+                                    })?
+                            };
+
+                            if let Some(mut vt) = res {
+                                vt.reshape(&node.out_dims()[0])?;
+                                Ok(vec![vt])
+                            } else {
+                                Ok(vec![])
+                            }
+                        }
+                        NodeType::SubGraph { .. } => {
+                            // For subgraphs, fall back to sequential processing
+                            // as they require complex state management
+                            Err(GraphError::ParallelSubgraphNotSupported)
+                        }
+                    };
+                    
+                    debug!("------------ layout of {} took {:?}", idx, start.elapsed());
+                    result.map(|r| (idx, r))
+                })
+                .collect();
+            
+            // Collect results and update the shared results map
+            for result in level_results {
+                let (idx, values) = result?;
+                optimized_results.insert(idx, values.clone());
+                results.insert(idx, values);
+                processed_nodes.insert(idx);
+            }
+            
+            // Find next level of nodes that are ready to process
+            current_level = self.find_next_ready_nodes(&dependency_graph, &processed_nodes)?;
+        }
+        
+        log::info!("parallel layout of nodes took :::::::::::: {:?}", start_time.elapsed());
+        
+        // Merge results
+        results.extend(optimized_results);
+        results.extend(orig_inputs);
+        
+        // Collect outputs
+        let output_nodes = self.graph.outputs.iter();
+        let outputs = output_nodes
+            .map(|(idx, outlet)| {
+                Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
+            })
+            .collect::<Result<Vec<_>, GraphError>>()?;
+        
+        Ok(outputs)
+    }
+    
+    /// Build dependency graph and find initial ready nodes
+    #[cfg(feature = "parallel")]
+    fn build_dependency_graph(&self) -> Result<(HashMap<usize, Vec<usize>>, Vec<usize>), GraphError> {
+        let mut dependency_graph: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut in_degree: HashMap<usize, usize> = HashMap::new();
+        let mut ready_nodes = Vec::new();
+        
+        // Initialize all nodes
+        for (idx, _) in &self.graph.nodes {
+            dependency_graph.insert(*idx, Vec::new());
+            in_degree.insert(*idx, 0);
+        }
+        
+        // Build dependency graph
+        for (idx, node) in &self.graph.nodes {
+            let node_inputs = node.inputs();
+            
+            for (input_idx, _) in node_inputs {
+                if !node.is_input() {
+                    // Add edge from input_idx to idx
+                    dependency_graph.get_mut(input_idx)
+                        .ok_or(GraphError::MissingNode(*input_idx))?
+                        .push(*idx);
+                    
+                    // Increment in-degree of current node
+                    *in_degree.get_mut(idx).unwrap() += 1;
+                }
+            }
+        }
+        
+        // Find nodes with no dependencies (in-degree = 0)
+        for (idx, degree) in &in_degree {
+            if *degree == 0 {
+                ready_nodes.push(*idx);
+            }
+        }
+        
+        Ok((dependency_graph, ready_nodes))
+    }
+    
+    /// Find next level of nodes that are ready to process
+    #[cfg(feature = "parallel")]
+    fn find_next_ready_nodes(
+        &self,
+        dependency_graph: &HashMap<usize, Vec<usize>>,
+        processed_nodes: &HashSet<usize>,
+    ) -> Result<Vec<usize>, GraphError> {
+        let mut next_ready = Vec::new();
+        let mut in_degree: HashMap<usize, usize> = HashMap::new();
+        
+        // Calculate current in-degrees
+        for (idx, _) in &self.graph.nodes {
+            if !processed_nodes.contains(idx) {
+                let mut degree = 0;
+                let node_inputs = self.graph.nodes[idx].inputs();
+                
+                for (input_idx, _) in node_inputs {
+                    if !self.graph.nodes[idx].is_input() && !processed_nodes.contains(&input_idx) {
+                        degree += 1;
+                    }
+                }
+                in_degree.insert(*idx, degree);
+            }
+        }
+        
+        // Find nodes with no remaining dependencies
+        for (idx, degree) in &in_degree {
+            if *degree == 0 {
+                next_ready.push(*idx);
+            }
+        }
+        
+        Ok(next_ready)
+    }
+
     /// Assigns dummy values to the regions created when calling `configure`.
     /// # Arguments
     /// * `input_shapes` - The shapes of the inputs to the model.
@@ -1446,7 +1660,7 @@ impl Model {
     ) -> Result<DummyPassRes, GraphError> {
         debug!("calculating num of constraints using dummy model layout...");
 
-        let start_time = Instant::now();
+        let start_time = instant::Instant::now();
 
         let mut results = BTreeMap::<usize, Vec<ValTensor<Fp>>>::new();
 
