@@ -1239,8 +1239,7 @@ impl Model {
         let _node_count = self.graph.nodes.len();
         let mut optimized_results = BTreeMap::new();
         
-        // Cache input indices for faster lookups
-        let input_indices: std::collections::HashSet<usize> = self.graph.inputs.iter().copied().collect();
+
 
         let start_time = instant::Instant::now();
         
