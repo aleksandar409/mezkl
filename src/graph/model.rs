@@ -1241,13 +1241,6 @@ impl Model {
         
         // Cache input indices for faster lookups
         let input_indices: std::collections::HashSet<usize> = self.graph.inputs.iter().copied().collect();
-        
-        // Pre-allocate orig_inputs with known capacity
-        let orig_inputs: BTreeMap<usize, _> = results
-            .iter()
-            .filter(|(idx, _)| input_indices.contains(idx))
-            .map(|(k, v)| (*k, v.clone()))
-            .collect();
 
         let start_time = instant::Instant::now();
         
