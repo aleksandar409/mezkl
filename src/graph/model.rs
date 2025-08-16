@@ -1328,7 +1328,7 @@ impl Model {
                     let input_mappings = input_mappings.clone();
 
                     let input_dims: Vec<_> = values.iter().map(|inp| inp.dims()).collect();
-                    let num_iter = number_of_iterations(&input_mappings, input_dims.iter().collect());
+                    let num_iter = number_of_iterations(&input_mappings, input_dims.iter().map(|d| *d).collect());
 
                     debug!(
                         "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
@@ -1374,7 +1374,7 @@ impl Model {
                                     }
                                     OutputMapping::Stacked { outlet, axis, .. } => {
                                         if !full_results.is_empty() {
-                                            let stacked_res = full_results[outlet]
+                                            let stacked_res = full_results[*outlet]
                                                 .clone()
                                                 .concat_axis(outlet_res.clone(), axis)?;
                                             stacked_outlets.insert(outlet, stacked_res);
@@ -1440,7 +1440,7 @@ impl Model {
         );
         let outputs = output_nodes
             .map(|(idx, outlet)| {
-                Ok(results.get(&idx).ok_or(GraphError::MissingResults)?[outlet].clone())
+                Ok(results.get(&idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
             })
             .collect::<Result<Vec<_>, GraphError>>()?;
 
