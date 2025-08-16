@@ -155,9 +155,6 @@ pub enum GraphError {
     /// Node has a missing output
     #[error("node {0} has a missing output")]
     MissingOutput(usize),
-    /// Parallel subgraph processing is not supported
-    #[error("parallel subgraph processing is not supported")]
-    ParallelSubgraphNotSupported,
     /// Inssuficient advice columns
     #[error("insuficcient advice columns (need {0} at least)")]
     InsufficientAdviceColumns(usize),

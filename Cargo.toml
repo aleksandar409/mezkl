@@ -37,7 +37,6 @@ snark-verifier = { git = "https://github.com/zkonduit/snark-verifier", branch = 
 ] }
 halo2_solidity_verifier = { git = "https://github.com/alexander-camuto/halo2-solidity-verifier", optional = true }
 maybe-rayon = { version = "0.1.1", default-features = false }
-rayon = { version = "1.8", optional = true }
 bincode = { version = "1.3.3", default-features = false }
 unzip-n = "0.1.2"
 num = "0.4.1"
@@ -226,7 +225,6 @@ default = [
     "no-banner",
     "parallel-poly-read",
 ]
-parallel = ["dep:rayon"]
 onnx = ["dep:tract-onnx"]
 python-bindings = ["pyo3", "pyo3-log", "pyo3-async-runtimes", "pyo3-stub-gen"]
 ios-bindings = ["mv-lookup", "precompute-coset", "parallel-poly-read", "uniffi"]
