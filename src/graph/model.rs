@@ -59,11 +59,26 @@ use std::hash::{Hash, Hasher};
 
 unzip_n!(pub 3);
 
-// Cache structure for results
+// Cache structure for results that stores actual tensor values
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct ResultsCache {
-    results_data: Vec<(usize, Vec<Vec<usize>>, Vec<usize>)>, // (node_idx, tensor_dims, tensor_lengths)
+    results_data: Vec<(usize, Vec<CachedTensor>)>, // (node_idx, cached_tensors)
     timestamp: u64,
+}
+
+// Structure to store tensor data in a serializable format
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct CachedTensor {
+    dims: Vec<usize>,
+    values: Vec<CachedValue>,
+}
+
+// Enum to represent different types of values that can be cached
+#[derive(Clone, Debug, Serialize, Deserialize)]
+enum CachedValue {
+    Known(Fp),
+    Unknown,
+    Constant(Fp),
 }
 
 impl ResultsCache {
@@ -71,15 +86,26 @@ impl ResultsCache {
         let mut results_data = Vec::new();
         
         for (node_idx, tensors) in results {
-            let mut tensor_dims = Vec::new();
-            let mut tensor_lengths = Vec::new();
+            let mut cached_tensors = Vec::new();
             
             for tensor in tensors {
-                tensor_dims.push(tensor.dims().to_vec());
-                tensor_lengths.push(tensor.len());
+                let dims = tensor.dims().to_vec();
+                let mut values = Vec::new();
+                
+                // Convert ValType<Fp> to CachedValue
+                for val in tensor.iter() {
+                    let cached_val = match val {
+                        ValType::Value(Value::Known(v)) => CachedValue::Known(*v),
+                        ValType::Value(Value::Unknown) => CachedValue::Unknown,
+                        ValType::Constant(v) => CachedValue::Constant(*v),
+                    };
+                    values.push(cached_val);
+                }
+                
+                cached_tensors.push(CachedTensor { dims, values });
             }
             
-            results_data.push((*node_idx, tensor_dims, tensor_lengths));
+            results_data.push((*node_idx, cached_tensors));
         }
         
         Ok(ResultsCache {
@@ -91,20 +117,27 @@ impl ResultsCache {
         })
     }
 
-    fn create_dummy_results(&self) -> Result<BTreeMap<usize, Vec<ValTensor<Fp>>>, GraphError> {
+    fn create_results(&self) -> Result<BTreeMap<usize, Vec<ValTensor<Fp>>>, GraphError> {
         let mut results = BTreeMap::new();
         
-        for (node_idx, tensor_dims, tensor_lengths) in &self.results_data {
+        for (node_idx, cached_tensors) in &self.results_data {
             let mut tensors = Vec::new();
             
-            for (dims, len) in tensor_dims.iter().zip(tensor_lengths) {
-                // Create dummy tensors with the same dimensions
-                let dummy_vals: Vec<ValType<Fp>> = (0..*len)
-                    .map(|_| ValType::Value(Value::unknown()))
-                    .collect();
+            for cached_tensor in cached_tensors {
+                let mut values = Vec::new();
                 
-                let mut tensor = Tensor::from(dummy_vals.into_iter());
-                tensor.reshape(dims)?;
+                // Convert CachedValue back to ValType<Fp>
+                for cached_val in &cached_tensor.values {
+                    let val = match cached_val {
+                        CachedValue::Known(v) => ValType::Value(Value::known(*v)),
+                        CachedValue::Unknown => ValType::Value(Value::unknown()),
+                        CachedValue::Constant(v) => ValType::Constant(*v),
+                    };
+                    values.push(val);
+                }
+                
+                let mut tensor = Tensor::from(values.into_iter());
+                tensor.reshape(&cached_tensor.dims)?;
                 tensors.push(ValTensor::from(tensor));
             }
             
@@ -113,6 +146,36 @@ impl ResultsCache {
         
         Ok(results)
     }
+
+    /// Check if the cache contains meaningful computed values (not just unknown values)
+    fn has_computed_values(&self) -> bool {
+        for (_, cached_tensors) in &self.results_data {
+            for cached_tensor in cached_tensors {
+                for cached_val in &cached_tensor.values {
+                    match cached_val {
+                        CachedValue::Known(_) | CachedValue::Constant(_) => return true,
+                        CachedValue::Unknown => continue,
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+// Helper function to check if results contain meaningful computed values
+fn has_meaningful_results(results: &BTreeMap<usize, Vec<ValTensor<Fp>>>) -> bool {
+    for (_, tensors) in results {
+        for tensor in tensors {
+            for val in tensor.iter() {
+                match val {
+                    ValType::Value(Value::Known(_)) | ValType::Constant(_) => return true,
+                    ValType::Value(Value::Unknown) => continue,
+                }
+            }
+        }
+    }
+    false
 }
 
 // Generate a cache key based on the graph structure
@@ -189,7 +252,7 @@ fn load_results_cache(cache_key: &str) -> Result<Option<BTreeMap<usize, Vec<ValT
     }
     
     debug!("Loaded results cache from: {}", cache_file.display());
-    Ok(Some(cache.create_dummy_results()?))
+    Ok(Some(cache.create_results()?))
 }
 
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
@@ -1369,6 +1432,35 @@ impl Model {
         region: &mut RegionCtx<Fp>,
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
+        // Try to load from cache first
+        let cache_key = generate_results_cache_key(&self.graph)?;
+        if let Some(cached_results) = load_results_cache(&cache_key)? {
+            log::info!("Using cached results for key: {}", cache_key);
+            // Use cached results instead of computing
+            *results = cached_results;
+            
+            // we do this so we can support multiple passes of the same model and have deterministic results
+            let orig_inputs: BTreeMap<usize, _> = results
+                .clone()
+                .into_iter()
+                .filter(|(idx, _)| self.graph.inputs.contains(idx))
+                .collect();
+            results.extend(orig_inputs);
+            
+            let output_nodes = self.graph.outputs.iter();
+            debug!(
+                "model outputs are nodes: {:?}",
+                output_nodes.clone().collect_vec()
+            );
+            let outputs = output_nodes
+                .map(|(idx, outlet)| {
+                    Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
+                })
+                .collect::<Result<Vec<_>, GraphError>>()?;
+            
+            return Ok(outputs);
+        }
+        
         // index over results to get original inputs
         let orig_inputs: BTreeMap<usize, _> = results
             .clone()
@@ -1549,18 +1641,16 @@ impl Model {
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
         }
 
-        // Try to load from cache first, if not available then save to cache
+        // Save computed results to cache for future use (only if they contain meaningful values)
         let cache_key = generate_results_cache_key(&self.graph)?;
-        if let Some(cached_results) = load_results_cache(&cache_key)? {
-            debug!("Using cached results for key: {}", cache_key);
-            *results = cached_results;
-        } else {
-            // Save to cache for future use
-            if let Err(e) = save_results_cache(&cache_key, results) {
+        if has_meaningful_results(&results) {
+            if let Err(e) = save_results_cache(&cache_key, &results) {
                 log::info!("Failed to save results cache: {}", e);
             } else {
                 log::info!("Saved results to cache with key: {}", cache_key);
             }
+        } else {
+            log::debug!("Skipping cache save - results contain only unknown values");
         }
 
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
