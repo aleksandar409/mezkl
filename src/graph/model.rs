@@ -1149,6 +1149,7 @@ impl Model {
         config.base.layout_tables(layouter)?;
         config.base.layout_range_checks(layouter)?;
         log::info!("layout tables and range checks took: {:?}", layout_start.elapsed());
+        log::info!("layout tables and range checks took from start: {:?}", start_time.elapsed());
 
         let original_constants = constants.clone();
 
