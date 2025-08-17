@@ -1145,8 +1145,10 @@ impl Model {
 
         let instance_idx = vars.get_instance_idx();
 
+        let layout_start = instant::Instant::now();
         config.base.layout_tables(layouter)?;
         config.base.layout_range_checks(layouter)?;
+        log::info!("layout tables and range checks took: {:?}", layout_start.elapsed());
 
         let original_constants = constants.clone();
 
