@@ -46,7 +46,7 @@ use std::ops::{Add, Deref, DerefMut, Div, Mul, Neg, Range, Sub};
 use std::{cmp::max, ops::Rem};
 
 /// The (inner) type of tensor elements.
-pub trait TensorType: Clone + Debug + 'static {
+pub trait TensorType: Clone + Debug + Hash + 'static {
     /// Returns the zero value.
     fn zero() -> Option<Self> {
         None
@@ -101,6 +101,13 @@ impl TensorType for f32 {
     }
 }
 
+impl std::hash::Hash for f32 {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Convert f32 to u32 for hashing to handle NaN values
+        state.write_u32(self.to_bits());
+    }
+}
+
 impl TensorType for f64 {
     fn zero() -> Option<Self> {
         Some(0.0)
@@ -121,6 +128,13 @@ impl TensorType for f64 {
                 }
             }
         }
+    }
+}
+
+impl std::hash::Hash for f64 {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Convert f64 to u64 for hashing to handle NaN values
+        state.write_u64(self.to_bits());
     }
 }
 
@@ -1777,7 +1791,7 @@ pub fn get_broadcasted_shape(
 ///
 
 /// The shape of data for some operations
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default, Copy)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default, Copy, Hash)]
 pub enum DataFormat {
     /// NCHW
     #[default]
