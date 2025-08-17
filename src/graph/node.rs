@@ -139,7 +139,7 @@ impl Op<Fp> for Rescaled {
 /// A wrapper for operations that require scale rebasing
 /// This handles cases where operation scales need to be adjusted to a target scale
 /// while preserving the numerical relationships
-#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 pub struct RebaseScale {
     /// The operation that needs to be rescaled
     pub inner: Box<SupportedOp>,
@@ -286,6 +286,17 @@ impl Op<Fp> for RebaseScale {
     /// Create a cloned boxed copy of this operation
     fn clone_dyn(&self) -> Box<dyn Op<Fp>> {
         Box::new(self.clone())
+    }
+}
+
+impl std::hash::Hash for RebaseScale {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.inner.hash(state);
+        self.rebase_op.hash(state);
+        self.target_scale.hash(state);
+        self.original_scale.hash(state);
+        // Convert f64 to u64 for hashing
+        state.write_u64(self.multiplier.to_bits());
     }
 }
 

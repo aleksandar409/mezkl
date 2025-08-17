@@ -7,11 +7,12 @@ use crate::{
 };
 use halo2curves::ff::PrimeField;
 use serde::{Deserialize, Serialize};
+use std::hash::{Hash, Hasher};
 // import run args from model
 
 #[allow(missing_docs)]
 /// An enum representing the operations that consist of both lookups and arithmetic operations.
-#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 pub enum HybridOp {
     Ln {
         scale: utils::F32,
@@ -389,5 +390,137 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
 
     fn clone_dyn(&self) -> Box<dyn Op<F>> {
         Box::new(self.clone()) // Forward to the derive(Clone) impl
+    }
+}
+
+impl Hash for HybridOp {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            HybridOp::Ln { scale, eps } => {
+                state.write_u8(0);
+                scale.hash(state);
+                // Convert f64 to u64 for hashing
+                state.write_u64(eps.to_bits());
+            }
+            HybridOp::Rsqrt { input_scale, output_scale, eps } => {
+                state.write_u8(1);
+                input_scale.hash(state);
+                output_scale.hash(state);
+                state.write_u64(eps.to_bits());
+            }
+            HybridOp::Sqrt { scale } => {
+                state.write_u8(2);
+                scale.hash(state);
+            }
+            HybridOp::RoundHalfToEven { scale, legs } => {
+                state.write_u8(3);
+                scale.hash(state);
+                legs.hash(state);
+            }
+            HybridOp::Ceil { scale, legs } => {
+                state.write_u8(4);
+                scale.hash(state);
+                legs.hash(state);
+            }
+            HybridOp::Floor { scale, legs } => {
+                state.write_u8(5);
+                scale.hash(state);
+                legs.hash(state);
+            }
+            HybridOp::Round { scale, legs } => {
+                state.write_u8(6);
+                scale.hash(state);
+                legs.hash(state);
+            }
+            HybridOp::Recip { input_scale, output_scale, eps } => {
+                state.write_u8(7);
+                input_scale.hash(state);
+                output_scale.hash(state);
+                state.write_u64(eps.to_bits());
+            }
+            HybridOp::Div { denom } => {
+                state.write_u8(8);
+                denom.hash(state);
+            }
+            HybridOp::ReduceMax { axes } => {
+                state.write_u8(9);
+                axes.hash(state);
+            }
+            HybridOp::ReduceArgMax { dim } => {
+                state.write_u8(10);
+                dim.hash(state);
+            }
+            HybridOp::SumPool { padding, stride, kernel_shape, normalized, data_format } => {
+                state.write_u8(11);
+                padding.hash(state);
+                stride.hash(state);
+                kernel_shape.hash(state);
+                normalized.hash(state);
+                data_format.hash(state);
+            }
+            HybridOp::MaxPool { padding, stride, pool_dims, data_format } => {
+                state.write_u8(12);
+                padding.hash(state);
+                stride.hash(state);
+                pool_dims.hash(state);
+                data_format.hash(state);
+            }
+            HybridOp::ReduceMin { axes } => {
+                state.write_u8(13);
+                axes.hash(state);
+            }
+            HybridOp::ReduceArgMin { dim } => {
+                state.write_u8(14);
+                dim.hash(state);
+            }
+            HybridOp::Max => {
+                state.write_u8(15);
+            }
+            HybridOp::Min => {
+                state.write_u8(16);
+            }
+            HybridOp::Softmax { input_scale, output_scale, axes, eps } => {
+                state.write_u8(17);
+                input_scale.hash(state);
+                output_scale.hash(state);
+                axes.hash(state);
+                state.write_u64(eps.to_bits());
+            }
+            HybridOp::Output { decomp } => {
+                state.write_u8(18);
+                decomp.hash(state);
+            }
+            HybridOp::Greater => {
+                state.write_u8(19);
+            }
+            HybridOp::GreaterEqual => {
+                state.write_u8(20);
+            }
+            HybridOp::Less => {
+                state.write_u8(21);
+            }
+            HybridOp::LessEqual => {
+                state.write_u8(22);
+            }
+            HybridOp::Equals => {
+                state.write_u8(23);
+            }
+            HybridOp::Gather { dim, constant_idx } => {
+                state.write_u8(24);
+                dim.hash(state);
+                constant_idx.hash(state);
+            }
+            HybridOp::TopK { dim, k, largest } => {
+                state.write_u8(25);
+                dim.hash(state);
+                k.hash(state);
+                largest.hash(state);
+            }
+            HybridOp::OneHot { dim, num_classes } => {
+                state.write_u8(26);
+                dim.hash(state);
+                num_classes.hash(state);
+            }
+        }
     }
 }
