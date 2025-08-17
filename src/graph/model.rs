@@ -75,7 +75,7 @@ impl ResultsCache {
             let mut tensor_lengths = Vec::new();
             
             for tensor in tensors {
-                tensor_dims.push(tensor.dims());
+                tensor_dims.push(tensor.dims().to_vec());
                 tensor_lengths.push(tensor.len());
             }
             
@@ -103,7 +103,7 @@ impl ResultsCache {
                     .map(|_| ValType::Value(Value::unknown()))
                     .collect();
                 
-                let mut tensor = Tensor::from(dummy_vals);
+                let mut tensor = Tensor::from(dummy_vals.into_iter());
                 tensor.reshape(dims)?;
                 tensors.push(ValTensor::from(tensor));
             }
