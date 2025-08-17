@@ -12,7 +12,7 @@ use std::hash::{Hash, Hasher};
 
 #[allow(missing_docs)]
 /// An enum representing the operations that consist of both lookups and arithmetic operations.
-#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum HybridOp {
     Ln {
         scale: utils::F32,
@@ -521,6 +521,68 @@ impl Hash for HybridOp {
                 dim.hash(state);
                 num_classes.hash(state);
             }
+        }
+    }
+}
+
+impl PartialEq for HybridOp {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (HybridOp::Ln { scale: s1, eps: e1 }, HybridOp::Ln { scale: s2, eps: e2 }) => {
+                s1 == s2 && e1.to_bits() == e2.to_bits()
+            }
+            (HybridOp::Rsqrt { input_scale: i1, output_scale: o1, eps: e1 }, 
+             HybridOp::Rsqrt { input_scale: i2, output_scale: o2, eps: e2 }) => {
+                i1 == i2 && o1 == o2 && e1.to_bits() == e2.to_bits()
+            }
+            (HybridOp::Sqrt { scale: s1 }, HybridOp::Sqrt { scale: s2 }) => s1 == s2,
+            (HybridOp::RoundHalfToEven { scale: s1, legs: l1 }, 
+             HybridOp::RoundHalfToEven { scale: s2, legs: l2 }) => s1 == s2 && l1 == l2,
+            (HybridOp::Ceil { scale: s1, legs: l1 }, HybridOp::Ceil { scale: s2, legs: l2 }) => {
+                s1 == s2 && l1 == l2
+            }
+            (HybridOp::Floor { scale: s1, legs: l1 }, HybridOp::Floor { scale: s2, legs: l2 }) => {
+                s1 == s2 && l1 == l2
+            }
+            (HybridOp::Round { scale: s1, legs: l1 }, HybridOp::Round { scale: s2, legs: l2 }) => {
+                s1 == s2 && l1 == l2
+            }
+            (HybridOp::Recip { input_scale: i1, output_scale: o1, eps: e1 }, 
+             HybridOp::Recip { input_scale: i2, output_scale: o2, eps: e2 }) => {
+                i1 == i2 && o1 == o2 && e1.to_bits() == e2.to_bits()
+            }
+            (HybridOp::Div { denom: d1 }, HybridOp::Div { denom: d2 }) => d1 == d2,
+            (HybridOp::ReduceMax { axes: a1 }, HybridOp::ReduceMax { axes: a2 }) => a1 == a2,
+            (HybridOp::ReduceArgMax { dim: d1 }, HybridOp::ReduceArgMax { dim: d2 }) => d1 == d2,
+            (HybridOp::SumPool { padding: p1, stride: s1, kernel_shape: k1, normalized: n1, data_format: df1 }, 
+             HybridOp::SumPool { padding: p2, stride: s2, kernel_shape: k2, normalized: n2, data_format: df2 }) => {
+                p1 == p2 && s1 == s2 && k1 == k2 && n1 == n2 && df1 == df2
+            }
+            (HybridOp::MaxPool { padding: p1, stride: s1, pool_dims: pd1, data_format: df1 }, 
+             HybridOp::MaxPool { padding: p2, stride: s2, pool_dims: pd2, data_format: df2 }) => {
+                p1 == p2 && s1 == s2 && pd1 == pd2 && df1 == df2
+            }
+            (HybridOp::ReduceMin { axes: a1 }, HybridOp::ReduceMin { axes: a2 }) => a1 == a2,
+            (HybridOp::ReduceArgMin { dim: d1 }, HybridOp::ReduceArgMin { dim: d2 }) => d1 == d2,
+            (HybridOp::Max, HybridOp::Max) => true,
+            (HybridOp::Min, HybridOp::Min) => true,
+            (HybridOp::Softmax { input_scale: i1, output_scale: o1, axes: a1, eps: e1 }, 
+             HybridOp::Softmax { input_scale: i2, output_scale: o2, axes: a2, eps: e2 }) => {
+                i1 == i2 && o1 == o2 && a1 == a2 && e1.to_bits() == e2.to_bits()
+            }
+            (HybridOp::Output { decomp: d1 }, HybridOp::Output { decomp: d2 }) => d1 == d2,
+            (HybridOp::Greater, HybridOp::Greater) => true,
+            (HybridOp::GreaterEqual, HybridOp::GreaterEqual) => true,
+            (HybridOp::Less, HybridOp::Less) => true,
+            (HybridOp::LessEqual, HybridOp::LessEqual) => true,
+            (HybridOp::Equals, HybridOp::Equals) => true,
+            (HybridOp::Gather { dim: d1, constant_idx: c1 }, 
+             HybridOp::Gather { dim: d2, constant_idx: c2 }) => d1 == d2 && c1 == c2,
+            (HybridOp::TopK { dim: d1, k: k1, largest: l1 }, 
+             HybridOp::TopK { dim: d2, k: k2, largest: l2 }) => d1 == d2 && k1 == k2 && l1 == l2,
+            (HybridOp::OneHot { dim: d1, num_classes: n1 }, 
+             HybridOp::OneHot { dim: d2, num_classes: n2 }) => d1 == d2 && n1 == n2,
+            _ => false,
         }
     }
 }
