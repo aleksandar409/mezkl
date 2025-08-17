@@ -1549,12 +1549,18 @@ impl Model {
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
         }
 
-        // Save results to cache before extending with original inputs
+        // Try to load from cache first, if not available then save to cache
         let cache_key = generate_results_cache_key(&self.graph)?;
-        if let Err(e) = save_results_cache(&cache_key, results) {
-            log::info!("Failed to save results cache: {}", e);
+        if let Some(cached_results) = load_results_cache(&cache_key)? {
+            debug!("Using cached results for key: {}", cache_key);
+            *results = cached_results;
         } else {
-            log::info!("Saved results to cache with key: {}", cache_key);
+            // Save to cache for future use
+            if let Err(e) = save_results_cache(&cache_key, results) {
+                log::info!("Failed to save results cache: {}", e);
+            } else {
+                log::info!("Saved results to cache with key: {}", cache_key);
+            }
         }
 
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
