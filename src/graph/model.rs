@@ -31,7 +31,7 @@ use halo2_proofs::{
 use halo2curves::ff::Field;
 use itertools::Itertools;
 use log::error;
-use log::{debug, info, trace, warn};
+use log::{debug, info, trace};
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -41,7 +41,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
-use std::hash::{Hash, Hasher};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tabled::Table;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
@@ -1229,172 +1228,12 @@ impl Model {
         Ok(outputs)
     }
 
-    /// Generates a cache key for the layout_nodes function based on model state and inputs
-    fn generate_layout_cache_key(
-        &self,
-        config: &ModelConfig,
-        results: &BTreeMap<usize, Vec<ValTensor<Fp>>>,
-    ) -> String {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
-
-        let mut hasher = DefaultHasher::new();
-        
-        // Hash the model structure
-        for (idx, node) in &self.graph.nodes {
-            idx.hash(&mut hasher);
-            match node {
-                NodeType::Node(n) => {
-                    n.idx.hash(&mut hasher);
-                    n.opkind.hash(&mut hasher);
-                    n.out_scale.hash(&mut hasher);
-                }
-                NodeType::SubGraph { model, inputs, idx, .. } => {
-                    idx.hash(&mut hasher);
-                    inputs.hash(&mut hasher);
-                    // Hash the subgraph model structure
-                    for (sg_idx, sg_node) in &model.graph.nodes {
-                        sg_idx.hash(&mut hasher);
-                        match sg_node {
-                            NodeType::Node(sg_n) => {
-                                sg_n.idx.hash(&mut hasher);
-                                sg_n.opkind.hash(&mut hasher);
-                            }
-                            NodeType::SubGraph { .. } => {
-                                // For nested subgraphs, just hash the index
-                                sg_idx.hash(&mut hasher);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Hash the input results (first few values for performance)
-        for (idx, tensors) in results.iter().take(10) { // Limit to first 10 for performance
-            idx.hash(&mut hasher);
-            for tensor in tensors.iter().take(5) { // Limit to first 5 tensors
-                if let Ok(dims) = tensor.dims() {
-                    dims.hash(&mut hasher);
-                }
-                // Hash a few sample values
-                if let Ok(evals) = tensor.get_felt_evals() {
-                    for val in evals.iter().take(10) { // Limit to first 10 values
-                        // Convert to bytes for hashing
-                        let bytes = val.to_bytes_le();
-                        bytes.hash(&mut hasher);
-                    }
-                }
-            }
-        }
-
-        // Hash configuration parameters
-        config.base.check_mode.hash(&mut hasher);
-        
-        format!("layout_nodes_{:x}", hasher.finish())
-    }
-
-    /// Saves layout results to cache
-    fn save_layout_cache(
-        &self,
-        cache_key: &str,
-        results: &BTreeMap<usize, Vec<ValTensor<Fp>>>,
-    ) -> Result<(), GraphError> {
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        {
-            use crate::execute::EZKL_REPO_PATH;
-            let cache_dir = format!("{}/layout_cache", *EZKL_REPO_PATH);
-            let cache_path = PathBuf::from(&cache_dir);
-            
-            // Create cache directory if it doesn't exist
-            if !cache_path.exists() {
-                std::fs::create_dir_all(&cache_path).map_err(|e| {
-                    GraphError::ReadWriteFileError(cache_path.display().to_string(), e.to_string())
-                })?;
-            }
-
-            let cache_file = cache_path.join(format!("{}.cache", cache_key));
-            
-            // Serialize results to cache file
-            let cache_data = bincode::serialize(results).map_err(|e| {
-                GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string())
-            })?;
-            
-            std::fs::write(&cache_file, cache_data).map_err(|e| {
-                GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string())
-            })?;
-            
-            info!("Saved layout cache: {:?}", cache_file);
-        }
-        
-        Ok(())
-    }
-
-    /// Loads layout results from cache
-    fn load_layout_cache(
-        &self,
-        cache_key: &str,
-    ) -> Result<Option<BTreeMap<usize, Vec<ValTensor<Fp>>>>, GraphError> {
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        {
-            use crate::execute::EZKL_REPO_PATH;
-            let cache_dir = format!("{}/layout_cache", *EZKL_REPO_PATH);
-            let cache_path = PathBuf::from(&cache_dir);
-            let cache_file = cache_path.join(format!("{}.cache", cache_key));
-            
-            if cache_file.exists() {
-                let cache_data = std::fs::read(&cache_file).map_err(|e| {
-                    GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string())
-                })?;
-                
-                let results: BTreeMap<usize, Vec<ValTensor<Fp>>> = bincode::deserialize(&cache_data)
-                    .map_err(|e| {
-                        GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string())
-                    })?;
-                
-                info!("Loaded layout cache: {:?}", cache_file);
-                return Ok(Some(results));
-            }
-        }
-        
-        Ok(None)
-    }
-
     fn layout_nodes(
         &self,
         config: &mut ModelConfig,
         region: &mut RegionCtx<Fp>,
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
-        // Generate cache key
-        let cache_key = self.generate_layout_cache_key(config, results);
-        
-        // Try to load from cache first
-        if let Some(cached_results) = self.load_layout_cache(&cache_key)? {
-            info!("Using cached layout results for key: {}", cache_key);
-            
-            // Copy cached results to the results map
-            for (idx, tensors) in cached_results {
-                results.insert(idx, tensors);
-            }
-            
-            // Return the outputs from cached results
-            let output_nodes = self.graph.outputs.iter();
-            let outputs = output_nodes
-                .map(|(idx, outlet)| {
-                    Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
-                })
-                .collect::<Result<Vec<_>, GraphError>>()?;
-            
-            return Ok(outputs);
-        }
-
-        // Cache miss - proceed with original computation
-        info!("Cache miss for layout key: {}, computing results", cache_key);
-        
-        // Store original results for caching
-        let mut original_results = results.clone();
-        
         // index over results to get original inputs
         let orig_inputs: BTreeMap<usize, _> = results
             .clone()
@@ -1588,11 +1427,6 @@ impl Model {
                 Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
             })
             .collect::<Result<Vec<_>, GraphError>>()?;
-
-        // Save results to cache for future use
-        if let Err(e) = self.save_layout_cache(&cache_key, results) {
-            warn!("Failed to save layout cache: {}", e);
-        }
 
         Ok(outputs)
     }

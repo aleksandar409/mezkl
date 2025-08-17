@@ -11,7 +11,7 @@ use super::{base::BaseOp, *};
 
 #[allow(missing_docs)]
 /// An enum representing the operations that can be expressed as arithmetic (non lookup) operations.
-#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum PolyOp {
     Abs,
     Sign,

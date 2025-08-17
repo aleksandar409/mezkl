@@ -82,7 +82,7 @@ fn display_opkind(v: &SupportedOp) -> String {
 
 /// A wrapper for an operation that has been rescaled to handle different precision requirements.
 /// This enables operations to work with inputs that have been scaled to different fixed-point representations.
-#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Rescaled {
     /// The underlying operation that needs to be rescaled
     pub inner: Box<SupportedOp>,
@@ -139,7 +139,7 @@ impl Op<Fp> for Rescaled {
 /// A wrapper for operations that require scale rebasing
 /// This handles cases where operation scales need to be adjusted to a target scale
 /// while preserving the numerical relationships
-#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RebaseScale {
     /// The operation that needs to be rescaled
     pub inner: Box<SupportedOp>,
@@ -289,20 +289,9 @@ impl Op<Fp> for RebaseScale {
     }
 }
 
-impl std::hash::Hash for RebaseScale {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.inner.hash(state);
-        self.rebase_op.hash(state);
-        self.target_scale.hash(state);
-        self.original_scale.hash(state);
-        // Convert f64 to u64 for hashing
-        state.write_u64(self.multiplier.to_bits());
-    }
-}
-
 /// Represents all supported operation types in the circuit
 /// Each variant encapsulates a different type of operation with specific behavior
-#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum SupportedOp {
     /// Linear operations (polynomial-based)
     Linear(PolyOp),
