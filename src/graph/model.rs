@@ -41,7 +41,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
-use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tabled::Table;

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 #[allow(missing_docs)]
 /// An enum representing the operations that consist of both lookups and arithmetic operations.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
 pub enum HybridOp {
     Ln {
         scale: utils::F32,

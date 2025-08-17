@@ -82,7 +82,7 @@ fn display_opkind(v: &SupportedOp) -> String {
 
 /// A wrapper for an operation that has been rescaled to handle different precision requirements.
 /// This enables operations to work with inputs that have been scaled to different fixed-point representations.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
 pub struct Rescaled {
     /// The underlying operation that needs to be rescaled
     pub inner: Box<SupportedOp>,
@@ -139,7 +139,7 @@ impl Op<Fp> for Rescaled {
 /// A wrapper for operations that require scale rebasing
 /// This handles cases where operation scales need to be adjusted to a target scale
 /// while preserving the numerical relationships
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
 pub struct RebaseScale {
     /// The operation that needs to be rescaled
     pub inner: Box<SupportedOp>,
@@ -291,7 +291,7 @@ impl Op<Fp> for RebaseScale {
 
 /// Represents all supported operation types in the circuit
 /// Each variant encapsulates a different type of operation with specific behavior
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, Hash, Eq, PartialEq)]
 pub enum SupportedOp {
     /// Linear operations (polynomial-based)
     Linear(PolyOp),
