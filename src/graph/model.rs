@@ -93,13 +93,25 @@ impl ResultsCache {
                 let mut values = Vec::new();
                 
                 // Convert ValType<Fp> to CachedValue
-                for val in tensor.iter() {
-                    let cached_val = match val {
-                        ValType::Value(Value::Known(v)) => CachedValue::Known(*v),
-                        ValType::Value(Value::Unknown) => CachedValue::Unknown,
-                        ValType::Constant(v) => CachedValue::Constant(*v),
-                    };
-                    values.push(cached_val);
+                match tensor {
+                    ValTensor::Value { inner, .. } => {
+                        for val in inner.iter() {
+                            let cached_val = match val {
+                                ValType::Value(v) => {
+                                    match v {
+                                        Value::known(v) => CachedValue::Known(*v),
+                                        Value::unknown() => CachedValue::Unknown,
+                                    }
+                                },
+                                ValType::Constant(v) => CachedValue::Constant(*v),
+                            };
+                            values.push(cached_val);
+                        }
+                    },
+                    ValTensor::Instance { .. } => {
+                        // For instance tensors, we can't cache the values
+                        return Err(GraphError::InvalidInputTypes);
+                    }
                 }
                 
                 cached_tensors.push(CachedTensor { dims, values });
@@ -167,10 +179,23 @@ impl ResultsCache {
 fn has_meaningful_results(results: &BTreeMap<usize, Vec<ValTensor<Fp>>>) -> bool {
     for (_, tensors) in results {
         for tensor in tensors {
-            for val in tensor.iter() {
-                match val {
-                    ValType::Value(Value::Known(_)) | ValType::Constant(_) => return true,
-                    ValType::Value(Value::Unknown) => continue,
+            match tensor {
+                ValTensor::Value { inner, .. } => {
+                    for val in inner.iter() {
+                        match val {
+                            ValType::Value(v) => {
+                                match v {
+                                    Value::known(_) => return true,
+                                    Value::unknown() => continue,
+                                }
+                            },
+                            ValType::Constant(_) => return true,
+                        }
+                    }
+                },
+                ValTensor::Instance { .. } => {
+                    // Instance tensors are always meaningful
+                    return true;
                 }
             }
         }
