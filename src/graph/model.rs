@@ -141,22 +141,32 @@ pub struct CircuitStructureCache {
     pub is_valid: bool,
 }
 
+/// Pattern information for cached circuit constraints
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConstraintPattern {
+    /// Type of the node operation
     pub node_type: String,
+    /// Input tensor dimensions for this node
     pub input_dims: Vec<Vec<usize>>,
+    /// Output tensor dimensions for this node
     pub output_dims: Vec<Vec<usize>>,
+    /// Number of constraints generated for this node
     pub constraint_count: usize,
 }
 
+/// Region allocation information for cached circuit structure
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionInfo {
+    /// Unique identifier for the region
     pub region_id: usize,
+    /// Column usage pattern for this region
     pub column_usage: Vec<usize>,
+    /// Number of rows used in this region
     pub row_count: usize,
 }
 
 impl CircuitStructureCache {
+    /// Creates a new empty circuit structure cache
     pub fn new() -> Self {
         Self {
             node_order: Vec::new(),
