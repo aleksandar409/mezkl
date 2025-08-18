@@ -687,6 +687,10 @@ impl GraphCircuit {
     pub fn model(&self) -> &Model {
         &self.core.model
     }
+    /// The model (mutable)
+    pub fn model_mut(&mut self) -> &mut Model {
+        &mut self.core.model
+    }
     ///
     pub fn save(&self, path: std::path::PathBuf) -> Result<(), GraphError> {
         let f = std::fs::File::create(&path).map_err(|e| {
@@ -1329,7 +1333,7 @@ impl GraphCircuit {
         }
 
         let mut model_results =
-            self.model()
+            self.model_mut()
                 .forward(inputs, &self.settings().run_args, region_settings)?;
 
         if visibility.output.requires_processing() {

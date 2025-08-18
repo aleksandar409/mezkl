@@ -672,7 +672,7 @@ impl Model {
     /// * `model_inputs` - A vector of [Tensor]s to use as inputs to the model.
     /// * `run_args` - [RunArgs]
     pub fn forward(
-        &self,
+        &mut self,
         model_inputs: &[Tensor<Fp>],
         run_args: &RunArgs,
         region_settings: RegionSettings,
@@ -953,6 +953,7 @@ impl Model {
                     let om = Model {
                         graph: subgraph,
                         visibility: visibility.clone(),
+                        circuit_cache: CircuitStructureCache::new(),
                     };
 
                     let out_dims = node_output_shapes(n, symbol_values)?;
@@ -1301,6 +1302,7 @@ impl Model {
         };
 
         for (idx, node) in node_iter {
+            let idx = idx; // Ensure idx is usize, not &usize
             debug!("laying out {}: {}", idx, node.as_str(),);
             // Then number of columns in the circuits
             #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
@@ -1324,7 +1326,7 @@ impl Model {
                     .collect::<Result<Vec<_>, GraphError>>()?
             } else {
                 // we re-assign inputs, always from the 0 outlet
-                vec![results.get(idx).ok_or(GraphError::MissingResults)?[0].clone()]
+                vec![results.get(&idx).ok_or(GraphError::MissingResults)?[0].clone()]
             };
             trace!("output dims: {:?}", node.out_dims());
             trace!(
@@ -1356,7 +1358,7 @@ impl Model {
                     if let Some(mut vt) = res {
                         vt.reshape(&node.out_dims()[0])?;
                         // we get the max as for fused nodes this corresponds to the node output
-                        results.insert(*idx, vec![vt.clone()]);
+                        results.insert(idx, vec![vt.clone()]);
                         //only use with mock prover
                         debug!("------------ output node {:?}: {:?}", idx, vt.show());
                     }
@@ -1468,7 +1470,7 @@ impl Model {
                         full_results.iter().map(|x| x.show()).collect_vec()
                     );
 
-                    results.insert(*idx, full_results);
+                    results.insert(idx, full_results);
                 }
             }
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
