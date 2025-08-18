@@ -1369,9 +1369,13 @@ impl Model {
                     };
 
                     if let Some(mut vt) = res {
+                        let reshape_start = instant::Instant::now();
                         vt.reshape(&node.out_dims()[0])?;
+                        info!("reshape of {} took {:?}", idx, reshape_start.elapsed());
+                        let insert_start = instant::Instant::now();
                         // we get the max as for fused nodes this corresponds to the node output
                         results.insert(idx, vec![vt.clone()]);
+                        info!("insert of {} took {:?}", idx, insert_start.elapsed());
                         //only use with mock prover
                         debug!("------------ output node {:?}: {:?}", idx, vt.show());
                     }
