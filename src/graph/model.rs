@@ -1362,52 +1362,21 @@ impl Model {
                         Some(c.quantized_values.clone().try_into()?)
                     } else {
                         info!("!!!!!node {} is not a constant with 1 use", n.idx);
-                        // Avoid clone_dyn() overhead by using a reference
-                        let op_ref = &n.opkind;
-                        
-                        // Pre-validate inputs to catch errors early and avoid expensive layout calls
-                        if values.is_empty() {
-                            return Err(GraphError::MissingResults);
-                        }
-                        
-                        // Check for null/empty tensors that would cause layout failures
-                        for (i, value) in values.iter().enumerate() {
-                            if value.len() == 0 {
-                                info!(":::::Empty tensor at index {} for node {}", i, idx);
-                            }
-                        }
-                        
-                        // Optimize error handling to avoid string formatting overhead
-                        // Add fast paths for common operations
-                        if op_ref.is_identity() {
-                            // Fast path for identity operations - no layout needed
-                            Some(values[0].clone())
-                        } else {
-                            // Standard layout path
-                            config
-                                .base
-                                .layout(region, &values, op_ref.clone_dyn())
-                                .map_err(|_e| {
-                                    // Only log detailed error in debug mode to avoid string formatting overhead
-                                    #[cfg(debug_assertions)]
-                                    error!("Layout error for node {}: {}", idx, _e);
-                                    #[cfg(not(debug_assertions))]
-                                    error!("Layout error for node {}", idx);
-                                    halo2_proofs::plonk::Error::Synthesis
-                                })?
-                        }
+                        config
+                            .base
+                            .layout(region, &values, n.opkind.clone_dyn())
+                            .map_err(|e| {
+                                error!("{}", e);
+                                halo2_proofs::plonk::Error::Synthesis
+                            })?
                     };
                     info!("layout of {} took {:?}", idx, node_start.elapsed());
 
 
                     if let Some(mut vt) = res {
-                        let reshape_start = instant::Instant::now();
                         vt.reshape(&node.out_dims()[0])?;
-                        info!("reshape of {} took {:?}", idx, reshape_start.elapsed());
-                        let insert_start = instant::Instant::now();
                         // we get the max as for fused nodes this corresponds to the node output
                         results.insert(idx, vec![vt.clone()]);
-                        info!("insert of {} took {:?}", idx, insert_start.elapsed());
                         //only use with mock prover
                         debug!("------------ output node {:?}: {:?}", idx, vt.show());
                     }
