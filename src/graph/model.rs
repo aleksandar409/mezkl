@@ -1387,10 +1387,10 @@ impl Model {
                             config
                                 .base
                                 .layout(region, &values, op_ref.clone_dyn())
-                                .map_err(|e| {
+                                .map_err(|_e| {
                                     // Only log detailed error in debug mode to avoid string formatting overhead
                                     #[cfg(debug_assertions)]
-                                    error!("Layout error for node {}: {}", idx, e);
+                                    error!("Layout error for node {}: {}", idx, _e);
                                     #[cfg(not(debug_assertions))]
                                     error!("Layout error for node {}", idx);
                                     halo2_proofs::plonk::Error::Synthesis
