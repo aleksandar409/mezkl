@@ -1488,7 +1488,7 @@ impl Model {
             }
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
         }
-        info!("layout of {} took {:?}", idx, for_start.elapsed());
+        info!("layout of all nodes took {:?}", for_start.elapsed());
 
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
         results.extend(orig_inputs);
