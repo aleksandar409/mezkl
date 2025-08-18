@@ -1281,7 +1281,7 @@ impl GraphCircuit {
 
     /// Runs the forward pass of the model / graph of computations and any associated hashing.
     pub fn forward<Scheme: CommitmentScheme<Scalar = Fp, Curve = G1Affine>>(
-        &self,
+        &mut self,
         inputs: &mut [Tensor<Fp>],
         vk: Option<&VerifyingKey<G1Affine>>,
         srs: Option<&Scheme::ParamsProver>,
