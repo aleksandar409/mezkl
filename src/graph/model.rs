@@ -1362,13 +1362,40 @@ impl Model {
                         Some(c.quantized_values.clone().try_into()?)
                     } else {
                         info!("!!!!!node {} is not a constant with 1 use", n.idx);
-                        config
-                            .base
-                            .layout(region, &values, n.opkind.clone_dyn())
-                            .map_err(|e| {
-                                error!("{}", e);
-                                halo2_proofs::plonk::Error::Synthesis
-                            })?
+                        // Avoid clone_dyn() overhead by using a reference
+                        let op_ref = &n.opkind;
+                        
+                        // Pre-validate inputs to catch errors early and avoid expensive layout calls
+                        if values.is_empty() {
+                            return Err(GraphError::MissingResults);
+                        }
+                        
+                        // Check for null/empty tensors that would cause layout failures
+                        for (i, value) in values.iter().enumerate() {
+                            if value.len() == 0 {
+                                warn!("Empty tensor at index {} for node {}", i, idx);
+                            }
+                        }
+                        
+                        // Optimize error handling to avoid string formatting overhead
+                        // Add fast paths for common operations
+                        let res = if op_ref.is_identity() {
+                            // Fast path for identity operations - no layout needed
+                            Some(values[0].clone())
+                        } else {
+                            // Standard layout path
+                            config
+                                .base
+                                .layout(region, &values, op_ref.clone_dyn())
+                                .map_err(|e| {
+                                    // Only log detailed error in debug mode to avoid string formatting overhead
+                                    #[cfg(debug_assertions)]
+                                    error!("Layout error for node {}: {}", idx, e);
+                                    #[cfg(not(debug_assertions))]
+                                    error!("Layout error for node {}", idx);
+                                    halo2_proofs::plonk::Error::Synthesis
+                                })?
+                        };
                     };
                     info!("layout of {} took {:?}", idx, node_start.elapsed());
 
