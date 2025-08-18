@@ -129,7 +129,7 @@ pub struct DummyPassRes {
 }
 
 /// Circuit structure cache for optimization
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CircuitStructureCache {
     /// Cached node processing order
     pub node_order: Vec<usize>,
@@ -141,7 +141,7 @@ pub struct CircuitStructureCache {
     pub is_valid: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConstraintPattern {
     pub node_type: String,
     pub input_dims: Vec<Vec<usize>>,
@@ -149,7 +149,7 @@ pub struct ConstraintPattern {
     pub constraint_count: usize,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RegionInfo {
     pub region_id: usize,
     pub column_usage: Vec<usize>,
@@ -537,7 +537,11 @@ impl Model {
 
         let graph = Self::load_onnx_model(reader, run_args, &visibility)?;
 
-        let om = Model { graph, visibility };
+        let om = Model { 
+            graph, 
+            visibility,
+            circuit_cache: CircuitStructureCache::new(),
+        };
 
         debug!("\n {}", om.table_nodes());
 
@@ -583,7 +587,7 @@ impl Model {
 
     /// Generate model parameters for the circuit
     pub fn gen_params(
-        &self,
+        &mut self,
         run_args: &RunArgs,
         check_mode: CheckMode,
     ) -> Result<GraphSettings, GraphError> {
@@ -1290,10 +1294,10 @@ impl Model {
         let use_cache = self.circuit_cache.is_valid && !self.circuit_cache.node_order.is_empty();
         
         // If using cache, process nodes in cached order, otherwise in original order
-        let node_iter = if use_cache {
-            self.circuit_cache.node_order.iter().map(|&idx| (idx, &self.graph.nodes[&idx]))
+        let node_iter: Box<dyn Iterator<Item = (usize, &NodeType)>> = if use_cache {
+            Box::new(self.circuit_cache.node_order.iter().map(|&idx| (idx, &self.graph.nodes[&idx])))
         } else {
-            self.graph.nodes.iter()
+            Box::new(self.graph.nodes.iter().map(|(idx, node)| (*idx, node)))
         };
 
         for (idx, node) in node_iter {
@@ -1434,7 +1438,7 @@ impl Model {
 
                         full_results = pre_stacked_outlets.into_values().collect_vec();
 
-                        let output_states = output_state_idx(output_mappings);
+                        let output_states = output_state_idx(&output_mappings);
                         let input_states = input_state_idx(&input_mappings);
 
                         assert_eq!(
