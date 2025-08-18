@@ -1306,11 +1306,14 @@ impl Model {
         
         // If using cache, process nodes in cached order, otherwise in original order
         let node_iter: Box<dyn Iterator<Item = (usize, &NodeType)>> = if use_cache {
+            info!("using cached circuit structure");
             Box::new(self.circuit_cache.node_order.iter().map(|&idx| (idx, &self.graph.nodes[&idx])))
         } else {
+            info!("!!!not using cached circuit structure");
             Box::new(self.graph.nodes.iter().map(|(idx, node)| (*idx, node)))
         };
 
+        let for_start = instant::Instant::now();
         for (idx, node) in node_iter {
             let idx = idx; // Ensure idx is usize, not &usize
             debug!("laying out {}: {}", idx, node.as_str(),);
@@ -1485,6 +1488,7 @@ impl Model {
             }
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
         }
+        info!("layout of {} took {:?}", idx, for_start.elapsed());
 
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
         results.extend(orig_inputs);
