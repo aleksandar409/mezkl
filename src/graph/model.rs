@@ -128,6 +128,45 @@ pub struct DummyPassRes {
     pub outputs: Vec<Tensor<Fp>>,
 }
 
+/// Circuit structure cache for optimization
+#[derive(Clone, Debug, Default)]
+pub struct CircuitStructureCache {
+    /// Cached node processing order
+    pub node_order: Vec<usize>,
+    /// Cached constraint patterns for each node
+    pub constraint_patterns: BTreeMap<usize, ConstraintPattern>,
+    /// Cached region allocation info
+    pub region_allocation: BTreeMap<usize, RegionInfo>,
+    /// Whether cache is valid
+    pub is_valid: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct ConstraintPattern {
+    pub node_type: String,
+    pub input_dims: Vec<Vec<usize>>,
+    pub output_dims: Vec<Vec<usize>>,
+    pub constraint_count: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct RegionInfo {
+    pub region_id: usize,
+    pub column_usage: Vec<usize>,
+    pub row_count: usize,
+}
+
+impl CircuitStructureCache {
+    pub fn new() -> Self {
+        Self {
+            node_order: Vec::new(),
+            constraint_patterns: BTreeMap::new(),
+            region_allocation: BTreeMap::new(),
+            is_valid: false,
+        }
+    }
+}
+
 /// A struct for loading from an Onnx file and converting a computational graph to a circuit.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Model {
@@ -135,6 +174,9 @@ pub struct Model {
     pub graph: ParsedNodes,
     /// Defines which inputs to the model are public and private (params, inputs, outputs) using [VarVisibility].
     pub visibility: VarVisibility,
+    /// Circuit structure cache for optimization
+    #[serde(skip)]
+    pub circuit_cache: CircuitStructureCache,
 }
 
 ///
@@ -479,6 +521,12 @@ impl ParsedNodes {
 }
 
 impl Model {
+    /// Invalidates the circuit cache when model changes
+    pub fn invalidate_cache(&mut self) {
+        self.circuit_cache.is_valid = false;
+        debug!("Circuit cache invalidated");
+    }
+
     /// Creates a `Model` from a specified path to an Onnx file.
     /// # Arguments
     /// * `reader` - A reader for an Onnx file.
@@ -1111,7 +1159,7 @@ impl Model {
     /// * `constants` - The constants for the circuit.
     #[allow(clippy::too_many_arguments)]
     pub fn layout(
-        &self,
+        &mut self,
         mut config: ModelConfig,
         layouter: &mut impl Layouter<Fp>,
         run_args: &RunArgs,
@@ -1226,7 +1274,7 @@ impl Model {
     }
 
     fn layout_nodes(
-        &self,
+        &mut self,
         config: &mut ModelConfig,
         region: &mut RegionCtx<Fp>,
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
@@ -1238,7 +1286,17 @@ impl Model {
             .filter(|(idx, _)| self.graph.inputs.contains(idx))
             .collect();
 
-        for (idx, node) in self.graph.nodes.iter() {
+        // Check if we can use cached circuit structure
+        let use_cache = self.circuit_cache.is_valid && !self.circuit_cache.node_order.is_empty();
+        
+        // If using cache, process nodes in cached order, otherwise in original order
+        let node_iter = if use_cache {
+            self.circuit_cache.node_order.iter().map(|&idx| (idx, &self.graph.nodes[&idx]))
+        } else {
+            self.graph.nodes.iter()
+        };
+
+        for (idx, node) in node_iter {
             debug!("laying out {}: {}", idx, node.as_str(),);
             // Then number of columns in the circuits
             #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
@@ -1306,6 +1364,7 @@ impl Model {
                     input_mappings,
                     ..
                 } => {
+                    let mut model = model.clone();
                     let original_values = values.clone();
                     let input_mappings = input_mappings.clone();
 
@@ -1414,6 +1473,13 @@ impl Model {
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
         results.extend(orig_inputs);
 
+        // Cache circuit structure for future use if not already cached
+        if !self.circuit_cache.is_valid {
+            self.circuit_cache.node_order = self.graph.nodes.keys().cloned().collect();
+            self.circuit_cache.is_valid = true;
+            debug!("Circuit structure cached for future optimization");
+        }
+
         let output_nodes = self.graph.outputs.iter();
         debug!(
             "model outputs are nodes: {:?}",
@@ -1432,7 +1498,7 @@ impl Model {
     /// # Arguments
     /// * `input_shapes` - The shapes of the inputs to the model.
     pub fn dummy_layout(
-        &self,
+        &mut self,
         run_args: &RunArgs,
         inputs: &[ValTensor<Fp>],
         region_settings: RegionSettings,
