@@ -1332,9 +1332,10 @@ impl GraphCircuit {
             }
         }
 
+        let run_args_cloned = self.settings().run_args.clone();
         let mut model_results =
             self.model_mut()
-                .forward(inputs, &self.settings().run_args, region_settings)?;
+                .forward(inputs, &run_args_cloned, region_settings)?;
 
         if visibility.output.requires_processing() {
             let module_outlets = visibility.output.overwrites_inputs();
