@@ -1373,13 +1373,13 @@ impl Model {
                         // Check for null/empty tensors that would cause layout failures
                         for (i, value) in values.iter().enumerate() {
                             if value.len() == 0 {
-                                warn!("Empty tensor at index {} for node {}", i, idx);
+                                info!(":::::Empty tensor at index {} for node {}", i, idx);
                             }
                         }
                         
                         // Optimize error handling to avoid string formatting overhead
                         // Add fast paths for common operations
-                        let res = if op_ref.is_identity() {
+                        if op_ref.is_identity() {
                             // Fast path for identity operations - no layout needed
                             Some(values[0].clone())
                         } else {
@@ -1395,7 +1395,7 @@ impl Model {
                                     error!("Layout error for node {}", idx);
                                     halo2_proofs::plonk::Error::Synthesis
                                 })?
-                        };
+                        }
                     };
                     info!("layout of {} took {:?}", idx, node_start.elapsed());
 
