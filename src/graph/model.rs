@@ -54,231 +54,8 @@ use tract_onnx::tract_core::internal::DatumType;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tract_onnx::tract_hir::ops::scan::Scan;
 use unzip_n::unzip_n;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 
 unzip_n!(pub 3);
-
-// Cache structure for results that stores actual tensor values
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct ResultsCache {
-    results_data: Vec<(usize, Vec<CachedTensor>)>, // (node_idx, cached_tensors)
-    timestamp: u64,
-}
-
-// Structure to store tensor data in a serializable format
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct CachedTensor {
-    dims: Vec<usize>,
-    values: Vec<CachedValue>,
-}
-
-// Enum to represent different types of values that can be cached
-#[derive(Clone, Debug, Serialize, Deserialize)]
-enum CachedValue {
-    Known(Fp),
-    Unknown,
-    Constant(Fp),
-}
-
-impl ResultsCache {
-    fn new(results: &BTreeMap<usize, Vec<ValTensor<Fp>>>) -> Result<Self, GraphError> {
-        let mut results_data = Vec::new();
-        
-        for (node_idx, tensors) in results {
-            let mut cached_tensors = Vec::new();
-            
-            for tensor in tensors {
-                let dims = tensor.dims().to_vec();
-                let mut values = Vec::new();
-                
-                // Convert ValType<Fp> to CachedValue
-                match tensor {
-                    ValTensor::Value { inner, .. } => {
-                        for val in inner.iter() {
-                            let cached_val = match val {
-                                ValType::Value(v) => {
-                                    match v {
-                                        Value::Known(v) => CachedValue::Known(*v),
-                                        Value::Unknown => CachedValue::Unknown,
-                                    }
-                                },
-                                ValType::Constant(v) => CachedValue::Constant(*v),
-                            };
-                            values.push(cached_val);
-                        }
-                    },
-                    ValTensor::Instance { .. } => {
-                        // For instance tensors, we can't cache the values
-                        return Err(GraphError::InvalidInputTypes);
-                    }
-                }
-                
-                cached_tensors.push(CachedTensor { dims, values });
-            }
-            
-            results_data.push((*node_idx, cached_tensors));
-        }
-        
-        Ok(ResultsCache {
-            results_data,
-            timestamp: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_secs(),
-        })
-    }
-
-    fn create_results(&self) -> Result<BTreeMap<usize, Vec<ValTensor<Fp>>>, GraphError> {
-        let mut results = BTreeMap::new();
-        
-        for (node_idx, cached_tensors) in &self.results_data {
-            let mut tensors = Vec::new();
-            
-            for cached_tensor in cached_tensors {
-                let mut values = Vec::new();
-                
-                // Convert CachedValue back to ValType<Fp>
-                for cached_val in &cached_tensor.values {
-                    let val = match cached_val {
-                        CachedValue::Known(v) => ValType::Value(Value::Known(*v)),
-                        CachedValue::Unknown => ValType::Value(Value::Unknown),
-                        CachedValue::Constant(v) => ValType::Constant(*v),
-                    };
-                    values.push(val);
-                }
-                
-                let mut tensor = Tensor::from(values.into_iter());
-                tensor.reshape(&cached_tensor.dims)?;
-                tensors.push(ValTensor::from(tensor));
-            }
-            
-            results.insert(*node_idx, tensors);
-        }
-        
-        Ok(results)
-    }
-
-    /// Check if the cache contains meaningful computed values (not just unknown values)
-    fn has_computed_values(&self) -> bool {
-        for (_, cached_tensors) in &self.results_data {
-            for cached_tensor in cached_tensors {
-                for cached_val in &cached_tensor.values {
-                    match cached_val {
-                        CachedValue::Known(_) | CachedValue::Constant(_) => return true,
-                        CachedValue::Unknown => continue,
-                    }
-                }
-            }
-        }
-        false
-    }
-}
-
-// Helper function to check if results contain meaningful computed values
-fn has_meaningful_results(results: &BTreeMap<usize, Vec<ValTensor<Fp>>>) -> bool {
-    for (_, tensors) in results {
-        for tensor in tensors {
-            match tensor {
-                ValTensor::Value { inner, .. } => {
-                                    for val in inner.iter() {
-                    match val {
-                        ValType::Value(v) => {
-                            match v {
-                                Value::Known(_) => return true,
-                                Value::Unknown => continue,
-                            }
-                        },
-                        ValType::Constant(_) => return true,
-                    }
-                }
-                },
-                ValTensor::Instance { .. } => {
-                    // Instance tensors are always meaningful
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-// Generate a cache key based on the graph structure
-fn generate_results_cache_key(graph: &ParsedNodes) -> Result<String, GraphError> {
-    let mut hasher = DefaultHasher::new();
-    
-    // Hash the graph structure (nodes and their connections)
-    for (idx, node) in &graph.nodes {
-        idx.hash(&mut hasher);
-        node.inputs().hash(&mut hasher);
-        node.out_dims().hash(&mut hasher);
-    }
-    
-    // Hash the input and output nodes
-    graph.inputs.hash(&mut hasher);
-    graph.outputs.hash(&mut hasher);
-    
-    Ok(format!("results_cache_{:x}", hasher.finish()))
-}
-
-// Save results to cache
-fn save_results_cache(
-    cache_key: &str,
-    results: &BTreeMap<usize, Vec<ValTensor<Fp>>>,
-) -> Result<(), GraphError> {
-    use crate::execute::EZKL_REPO_PATH;
-    
-    let cache_dir = std::path::Path::new(&*EZKL_REPO_PATH).join("cache");
-    std::fs::create_dir_all(&cache_dir).map_err(|e| {
-        GraphError::ReadWriteFileError(cache_dir.display().to_string(), e.to_string())
-    })?;
-    
-    let cache_file = cache_dir.join(format!("{}.cache", cache_key));
-    let cache = ResultsCache::new(results)?;
-    
-    let file = std::fs::File::create(&cache_file).map_err(|e| {
-        GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string())
-    })?;
-    
-    bincode::serialize_into(std::io::BufWriter::new(file), &cache)
-        .map_err(|e| GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string()))?;
-    
-    log::info!("Saved results cache to: {}", cache_file.display());
-    Ok(())
-}
-
-// Load results from cache
-fn load_results_cache(cache_key: &str) -> Result<Option<BTreeMap<usize, Vec<ValTensor<Fp>>>>, GraphError> {
-    use crate::execute::EZKL_REPO_PATH;
-    
-    let cache_dir = std::path::Path::new(&*EZKL_REPO_PATH).join("cache");
-    let cache_file = cache_dir.join(format!("{}.cache", cache_key));
-    
-    if !cache_file.exists() {
-        return Ok(None);
-    }
-    
-    let file = std::fs::File::open(&cache_file).map_err(|e| {
-        GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string())
-    })?;
-    
-    let cache: ResultsCache = bincode::deserialize_from(std::io::BufReader::new(file))
-        .map_err(|e| GraphError::ReadWriteFileError(cache_file.display().to_string(), e.to_string()))?;
-    
-    // Check if cache is not too old (e.g., 1 hour)
-    let current_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    
-    if current_time - cache.timestamp > 3600 {
-        debug!("Cache is too old, ignoring");
-        return Ok(None);
-    }
-    
-    debug!("Loaded results cache from: {}", cache_file.display());
-    Ok(Some(cache.create_results()?))
-}
 
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 type TractResult = (Graph<TypedFact, Box<dyn TypedOp>>, SymbolValues);
@@ -1368,11 +1145,8 @@ impl Model {
 
         let instance_idx = vars.get_instance_idx();
 
-        let layout_start = instant::Instant::now();
         config.base.layout_tables(layouter)?;
         config.base.layout_range_checks(layouter)?;
-        log::info!("layout tables and range checks took: {:?}", layout_start.elapsed());
-        log::info!("layout tables and range checks took from start: {:?}", start_time.elapsed());
 
         let original_constants = constants.clone();
 
@@ -1457,35 +1231,6 @@ impl Model {
         region: &mut RegionCtx<Fp>,
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
-        // Try to load from cache first
-        let cache_key = generate_results_cache_key(&self.graph)?;
-        if let Some(cached_results) = load_results_cache(&cache_key)? {
-            log::info!("Using cached results for key: {}", cache_key);
-            // Use cached results instead of computing
-            *results = cached_results;
-            
-            // we do this so we can support multiple passes of the same model and have deterministic results
-            let orig_inputs: BTreeMap<usize, _> = results
-                .clone()
-                .into_iter()
-                .filter(|(idx, _)| self.graph.inputs.contains(idx))
-                .collect();
-            results.extend(orig_inputs);
-            
-            let output_nodes = self.graph.outputs.iter();
-            debug!(
-                "model outputs are nodes: {:?}",
-                output_nodes.clone().collect_vec()
-            );
-            let outputs = output_nodes
-                .map(|(idx, outlet)| {
-                    Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())
-                })
-                .collect::<Result<Vec<_>, GraphError>>()?;
-            
-            return Ok(outputs);
-        }
-        
         // index over results to get original inputs
         let orig_inputs: BTreeMap<usize, _> = results
             .clone()
@@ -1664,18 +1409,6 @@ impl Model {
                 }
             }
             debug!("------------ layout of {} took {:?}", idx, start.elapsed());
-        }
-
-        // Save computed results to cache for future use (only if they contain meaningful values)
-        let cache_key = generate_results_cache_key(&self.graph)?;
-        if has_meaningful_results(&results) {
-            if let Err(e) = save_results_cache(&cache_key, &results) {
-                log::info!("Failed to save results cache: {}", e);
-            } else {
-                log::info!("Saved results to cache with key: {}", cache_key);
-            }
-        } else {
-            log::debug!("Skipping cache save - results contain only unknown values");
         }
 
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
