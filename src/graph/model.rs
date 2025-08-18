@@ -1359,6 +1359,7 @@ impl Model {
                             .ok_or(GraphError::MissingConstants)?;
                         Some(c.quantized_values.clone().try_into()?)
                     } else {
+                        let node_start = instant::Instant::now();
                         config
                             .base
                             .layout(region, &values, n.opkind.clone_dyn())
@@ -1366,6 +1367,7 @@ impl Model {
                                 error!("{}", e);
                                 halo2_proofs::plonk::Error::Synthesis
                             })?
+                        info!("layout of {} took {:?}", idx, node_start.elapsed());
                     };
 
                     if let Some(mut vt) = res {
