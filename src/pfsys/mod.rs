@@ -51,6 +51,35 @@ use pyo3::types::PyDictMethods;
 
 use halo2curves::bn256::{Bn256, Fr, G1Affine};
 
+// Global cache for proving keys to avoid reloading from disk
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Instant as StdInstant;
+use std::fs;
+use lazy_static::lazy_static;
+
+lazy_static! {
+    static ref PK_CACHE: Mutex<HashMap<String, (Vec<u8>, StdInstant, u64)>> = 
+        Mutex::new(HashMap::new());
+}
+
+// Cache expiration time (30 minutes)
+const PK_CACHE_EXPIRY: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// Generate a cache key for the proving key based on file path and modification time
+fn generate_pk_cache_key(path: &PathBuf) -> Result<String, PfsysError> {
+    let metadata = fs::metadata(path)
+        .map_err(|e| PfsysError::LoadPk(format!("Failed to get file metadata: {}", e)))?;
+    
+    let modified_time = metadata.modified()
+        .map_err(|e| PfsysError::LoadPk(format!("Failed to get modification time: {}", e)))?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| PfsysError::LoadPk(format!("Failed to convert time: {}", e)))?
+        .as_secs();
+    
+    Ok(format!("{}:{}", path.to_string_lossy(), modified_time))
+}
+
 /// Converts a string to a `SerdeFormat`.
 /// # Panics
 /// Panics if the provided `s` is not a valid `SerdeFormat` (i.e. not one of "processed", "raw-bytes-unchecked", or "raw-bytes").
@@ -824,6 +853,36 @@ where
 {
     debug!("loading proving key from {:?}", path);
     let start = instant::Instant::now();
+    
+    // Check if we can use the global cache (only for KZG with Bn256 for now)
+    if std::any::TypeId::of::<Scheme>() == std::any::TypeId::of::<KZGCommitmentScheme<Bn256>>() {
+        if let Ok(cache_key) = generate_pk_cache_key(&path) {
+            // Try to get from cache first
+            if let Ok(mut cache) = PK_CACHE.lock() {
+                if let Some((cached_content, load_time, _)) = cache.get(&cache_key) {
+                    let cache_age = StdInstant::now().duration_since(*load_time);
+                    if cache_age < PK_CACHE_EXPIRY {
+                        // Deserialize from cached content
+                        let mut reader = Cursor::new(cached_content);
+                        let pk = ProvingKey::<Scheme::Curve>::read::<_, C>(
+                            &mut reader,
+                            serde_format_from_str(&EZKL_KEY_FORMAT),
+                            params,
+                        )
+                        .map_err(|e| PfsysError::LoadPk(format!("Failed to deserialize cached pk: {}", e)))?;
+                        
+                        info!("loaded proving key from cache in {:?}", start.elapsed());
+                        return Ok(pk);
+                    } else {
+                        // Cache expired, remove it
+                        cache.remove(&cache_key);
+                    }
+                }
+            }
+        }
+    }
+    
+    // Load from disk
     let f = File::open(path.clone()).map_err(|e| PfsysError::LoadPk(format!("{}", e)))?;
     let mut reader = BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
     let pk = ProvingKey::<Scheme::Curve>::read::<_, C>(
@@ -832,8 +891,23 @@ where
         params,
     )
     .map_err(|e| PfsysError::LoadPk(format!("{}", e)))?;
+    
     let elapsed = start.elapsed();
     info!("loaded proving key in {:?}", elapsed);
+    
+    // Store in cache for future use (only for KZG with Bn256)
+    if std::any::TypeId::of::<Scheme>() == std::any::TypeId::of::<KZGCommitmentScheme<Bn256>>() {
+        if let Ok(cache_key) = generate_pk_cache_key(&path) {
+            // Read the file content for caching
+            if let Ok(file_content) = fs::read(&path) {
+                if let Ok(mut cache) = PK_CACHE.lock() {
+                    cache.insert(cache_key, (file_content, StdInstant::now(), 0));
+                    info!("stored proving key in cache for future use");
+                }
+            }
+        }
+    }
+    
     Ok(pk)
 }
 
@@ -884,6 +958,30 @@ pub fn save_params<Scheme: CommitmentScheme>(
     Ok(())
 }
 
+/// Clear the proving key cache
+pub fn clear_pk_cache() {
+    if let Ok(mut cache) = PK_CACHE.lock() {
+        let cache_size = cache.len();
+        cache.clear();
+        info!("cleared proving key cache (removed {} entries)", cache_size);
+    }
+}
+
+/// Get cache statistics
+pub fn get_pk_cache_stats() -> (usize, usize) {
+    if let Ok(cache) = PK_CACHE.lock() {
+        let total_entries = cache.len();
+        let expired_entries = cache.iter()
+            .filter(|(_, (_, load_time, _))| {
+                StdInstant::now().duration_since(*load_time) >= PK_CACHE_EXPIRY
+            })
+            .count();
+        (total_entries, expired_entries)
+    } else {
+        (0, 0)
+    }
+}
+
 ////////////////////////
 
 #[cfg(test)]
@@ -931,5 +1029,32 @@ mod tests {
         assert_eq!(snark.instances, snark2.instances);
         assert_eq!(snark.proof, snark2.proof);
         assert_eq!(snark.transcript_type, snark2.transcript_type);
+    }
+
+    #[test]
+    fn test_pk_cache_functionality() {
+        // Test cache key generation
+        let temp_dir = Builder::new().prefix("test_pk_cache").tempdir().unwrap();
+        let test_path = temp_dir.path().join("test.pk");
+        
+        // Create a dummy file
+        std::fs::write(&test_path, b"dummy content").unwrap();
+        
+        // Test cache key generation
+        let cache_key = generate_pk_cache_key(&test_path).unwrap();
+        assert!(!cache_key.is_empty());
+        assert!(cache_key.contains("test.pk"));
+        
+        // Test cache stats
+        let (total, expired) = get_pk_cache_stats();
+        assert_eq!(total, 0);
+        assert_eq!(expired, 0);
+        
+        // Test cache clearing
+        clear_pk_cache();
+        
+        // Verify cache is empty
+        let (total, _) = get_pk_cache_stats();
+        assert_eq!(total, 0);
     }
 }
