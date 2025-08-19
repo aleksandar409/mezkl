@@ -1361,7 +1361,7 @@ impl Model {
                             .ok_or(GraphError::MissingConstants)?;
                         Some(c.quantized_values.clone().try_into()?)
                     } else {
-                        info!("!!!!!node {} is not a constant with 1 use", n.idx);
+                        // info!("!!!!!node {} is not a constant with 1 use", n.idx);
                         config
                             .base
                             .layout(region, &values, n.opkind.clone_dyn())
@@ -1370,7 +1370,7 @@ impl Model {
                                 halo2_proofs::plonk::Error::Synthesis
                             })?
                     };
-                    info!("layout of {} took {:?}", idx, node_start.elapsed());
+                    // info!("layout of {} took {:?}", idx, node_start.elapsed());
 
 
                     if let Some(mut vt) = res {
