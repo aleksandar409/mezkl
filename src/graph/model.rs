@@ -1350,7 +1350,7 @@ impl Model {
             let start = instant::Instant::now();
             match &node {
                 NodeType::Node(n) => {
-                    let node_start = instant::Instant::now();
+                    // let node_start = instant::Instant::now();
                     let res = if node.is_constant() && node.num_uses() == 1 {
                         info!("node {} is a constant with 1 use", n.idx);
                         log::debug!("node {} is a constant with 1 use", n.idx);
