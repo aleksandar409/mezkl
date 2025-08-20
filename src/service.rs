@@ -104,14 +104,14 @@ pub async fn start_service(
     info!("Proving key loaded successfully! Service ready to accept requests.");
     
     // Create service state
-    let state = ServiceState {
+    let state = Arc::new(ServiceState {
         circuit,
         pk,
         params,
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
         max_concurrent,
         stats: Arc::new(Mutex::new(ServiceStats::new())),
-    };
+    });
     
     // Create router
     let app = Router::new()
@@ -130,9 +130,8 @@ pub async fn start_service(
     Ok(())
 }
 
-#[axum::debug_handler]
 async fn prove_handler(
-    State(state): State<ServiceState>,
+    State(state): State<Arc<ServiceState>>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -234,9 +233,8 @@ async fn prove_handler(
     }
 }
 
-#[axum::debug_handler]
 async fn health_handler(
-    State(state): State<ServiceState>,
+    State(state): State<Arc<ServiceState>>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let uptime = stats.start_time.elapsed().as_secs();
