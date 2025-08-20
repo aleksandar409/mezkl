@@ -1,4 +1,4 @@
-use crate::pfsys::{load_pk, TranscriptType, create_proof_circuit};
+use crate::pfsys::{load_pk, TranscriptType};
 use crate::pfsys::srs::load_srs_prover;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
@@ -76,7 +76,7 @@ pub async fn start_service(
     
     // Load the circuit
     info!("Loading compiled circuit from {:?}", compiled_circuit_path);
-    let circuit = GraphCircuit::load(&compiled_circuit_path)?;
+    let circuit = GraphCircuit::load(compiled_circuit_path)?;
     
     // Load SRS parameters
     let params = if let Some(srs_path) = srs_path {
@@ -95,7 +95,7 @@ pub async fn start_service(
     info!("Loading proving key from {:?}", pk_path);
     let pk = load_pk::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>, GraphCircuit>(
         pk_path,
-        params.clone(),
+        circuit.settings().clone(),
     )?;
     
     info!("Proving key loaded successfully! Service ready to accept requests.");
@@ -127,9 +127,10 @@ pub async fn start_service(
 }
 
 async fn prove_handler(
-    State((state, stats)): State<Arc<(ServiceState, ServiceStats)>>,
+    State(state_and_stats): State<Arc<(ServiceState, ServiceStats)>>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
+    let (state, stats) = &*state_and_stats;
     let start_time = std::time::Instant::now();
     
     // Acquire semaphore permit for concurrency control
@@ -220,8 +221,9 @@ async fn prove_handler(
 }
 
 async fn health_handler(
-    State((state, stats)): State<Arc<(ServiceState, ServiceStats)>>,
+    State(state_and_stats): State<Arc<(ServiceState, ServiceStats)>>,
 ) -> Json<HealthResponse> {
+    let (state, stats) = &*state_and_stats;
     let uptime = stats.start_time.elapsed().as_secs();
     let total_requests = stats.total_requests.load(std::sync::atomic::Ordering::Relaxed);
     let active_requests = state.semaphore.available_permits();

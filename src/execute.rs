@@ -495,7 +495,7 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
             )
             .await
             .map(|_| "Service started successfully".to_string())
-            .map_err(|e| e.into())
+            .map_err(|e| EZKLError::UncategorizedError(e.to_string()))
         }
     }
 }
