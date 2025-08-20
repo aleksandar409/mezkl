@@ -1,5 +1,6 @@
-use crate::pfsys::{load_pk, TranscriptType, ProofType, StrategyType};
+use crate::pfsys::{load_pk, TranscriptType};
 use crate::pfsys::srs::load_srs_prover;
+use crate::pfsys::evm::aggregation_kzg::PoseidonTranscript;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
 use axum::{
@@ -255,7 +256,7 @@ async fn prove_handler(
     // Get circuit settings for commitment type
     let circuit_settings = circuit.settings();
     let commitment = circuit_settings.run_args.commitment.into();
-    let strategy: crate::pfsys::StrategyType = crate::pfsys::ProofType::EVM.into();
+    let strategy: crate::pfsys::StrategyType = crate::pfsys::ProofType::Single.into();
     
     // Create proof using the loaded pk and params with proper strategy
     let result = match strategy {
@@ -289,15 +290,15 @@ async fn prove_handler(
             ));
             
             crate::pfsys::create_proof_circuit::<
-                halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-                GraphCircuit,
-                halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
-                halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
-                halo2_proofs::poly::kzg::strategy::AccumulatorStrategy<_>,
-                _,
-                snark_verifier::system::halo2::transcript::evm::PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
-                snark_verifier::system::halo2::transcript::evm::PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
-            >(
+                 halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
+                 GraphCircuit,
+                 halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
+                 halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
+                 halo2_proofs::poly::kzg::strategy::AccumulatorStrategy<_>,
+                 _,
+                 PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
+                 PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
+             >(
                 circuit,
                 vec![public_inputs],
                 &global_guard.params,
