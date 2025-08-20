@@ -1,9 +1,7 @@
-use crate::pfsys::{load_pk, ProofType, TranscriptType, create_proof_circuit};
+use crate::pfsys::{load_pk, TranscriptType, create_proof_circuit};
 use crate::pfsys::srs::load_srs_prover;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
-use halo2_proofs::transcript::{TranscriptWriterBuffer, TranscriptReadBuffer};
-use std::io::Cursor;
 use axum::{
     extract::State,
     http::StatusCode,
