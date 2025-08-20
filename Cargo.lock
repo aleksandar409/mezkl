@@ -2397,7 +2397,7 @@ dependencies = [
 [[package]]
 name = "halo2_gadgets"
 version = "0.2.0"
-source = "git+https://github.com/zkonduit/halo2#f441c920be45f8f05d2c06a173d82e8885a5ed4d"
+source = "git+https://github.com/Nemanja0113/halo2b#e8f82a03263fcee444404867688fc12642039132"
 dependencies = [
  "arrayvec 0.7.4",
  "bitvec",
@@ -2414,7 +2414,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.3.0"
-source = "git+https://github.com/zkonduit/halo2#f441c920be45f8f05d2c06a173d82e8885a5ed4d#f441c920be45f8f05d2c06a173d82e8885a5ed4d"
+source = "git+https://github.com/Nemanja0113/halo2b#cfc12a699cde170197fe8ac1ae2b20e91c70af09#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d"
 dependencies = [
  "bincode",
  "blake2b_simd",
