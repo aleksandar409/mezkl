@@ -1,8 +1,20 @@
-use crate::pfsys::{load_pk, TranscriptType};
+use crate::pfsys::{load_pk, TranscriptType, ProofType, StrategyType, create_proof_circuit, ProofSplitCommit};
 use crate::pfsys::srs::load_srs_prover;
 use crate::pfsys::evm::aggregation_kzg::PoseidonTranscript;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
+use crate::Commitments;
+use crate::pfsys::Snark;
+use halo2curves::bn256::{Bn256, Fr, G1Affine};
+use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
+use halo2_proofs::poly::kzg::multiopen::{ProverSHPLONK, VerifierSHPLONK};
+use halo2_proofs::poly::kzg::strategy::{SingleStrategy as KZGSingleStrategy, AccumulatorStrategy as KZGAccumulatorStrategy};
+use halo2_proofs::poly::ipa::commitment::IPACommitmentScheme;
+use halo2_proofs::poly::ipa::multiopen::{ProverIPA, VerifierIPA};
+use halo2_proofs::poly::ipa::strategy::{SingleStrategy as IPASingleStrategy, AccumulatorStrategy as IPAAccumulatorStrategy};
+use snark_verifier::system::halo2::{compile, Config};
+use snark_verifier::system::halo2::transcript::evm::EvmTranscript;
+use snark_verifier::loader::native::NativeLoader;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -108,6 +120,100 @@ impl ServiceStats {
             total_requests: std::sync::atomic::AtomicU64::new(0),
         }
     }
+}
+
+/// Modified prove function that uses pre-loaded PK and params (optimized for service)
+fn prove_with_preloaded_pk(
+    data_path: PathBuf,
+    mut circuit: GraphCircuit,
+    pk: &halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
+    params: &halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
+    proof_path: Option<PathBuf>,
+    proof_type: ProofType,
+    check_mode: CheckMode,
+) -> Result<Snark<Fr, G1Affine>, Box<dyn std::error::Error>> {
+    let data = GraphWitness::from_path(data_path)?;
+
+    circuit.load_graph_witness(&data)?;
+
+    let pretty_public_inputs = circuit.pretty_public_inputs(&data)?;
+    let public_inputs = circuit.prepare_public_inputs(&data)?;
+
+    let circuit_settings = circuit.settings().clone();
+
+    let strategy: StrategyType = proof_type.into();
+    let transcript: TranscriptType = proof_type.into();
+    let proof_split_commits: Option<ProofSplitCommit> = data.into();
+
+    let commitment = circuit_settings.run_args.commitment.into();
+    
+    // creates and verifies the proof using pre-loaded PK and params
+    let mut snark = match commitment {
+        Commitments::KZG => {
+            match strategy {
+                StrategyType::Single => create_proof_circuit::<
+                    KZGCommitmentScheme<Bn256>,
+                    _,
+                    ProverSHPLONK<_>,
+                    VerifierSHPLONK<_>,
+                    KZGSingleStrategy<_>,
+                    _,
+                    EvmTranscript<_, _, _, _>,
+                    EvmTranscript<_, _, _, _>,
+                >(
+                    circuit,
+                    vec![public_inputs],
+                    params,
+                    pk,
+                    check_mode,
+                    commitment,
+                    transcript,
+                    proof_split_commits,
+                    None,
+                ),
+                StrategyType::Accum => {
+                    let protocol = Some(compile(
+                        params,
+                        pk.get_vk(),
+                        Config::kzg().with_num_instance(vec![public_inputs.len()]),
+                    ));
+
+                    create_proof_circuit::<
+                        KZGCommitmentScheme<Bn256>,
+                        _,
+                        ProverSHPLONK<_>,
+                        VerifierSHPLONK<_>,
+                        KZGAccumulatorStrategy<_>,
+                        _,
+                        PoseidonTranscript<NativeLoader, _>,
+                        PoseidonTranscript<NativeLoader, _>,
+                    >(
+                        circuit,
+                        vec![public_inputs],
+                        params,
+                        pk,
+                        check_mode,
+                        commitment,
+                        transcript,
+                        proof_split_commits,
+                        protocol,
+                    )
+                }
+            }
+        }
+        Commitments::IPA => {
+            // For IPA, we would need to handle this case if needed
+            return Err("IPA commitment scheme not supported in service mode".into());
+        }
+    }?;
+
+    snark.pretty_public_inputs = pretty_public_inputs;
+
+    if let Some(proof_path) = proof_path {
+        snark.save(&proof_path)?;
+    }
+
+    Ok(snark)
 }
 
 /// Starts the HTTP service for proof generation
@@ -223,106 +329,29 @@ async fn prove_handler(
         _ => CheckMode::UNSAFE,
     };
     
-    let transcript_type = match request.transcript_type.as_deref() {
-        Some("poseidon") => TranscriptType::Poseidon,
-        _ => TranscriptType::EVM,
+    // Parse proof type
+    let proof_type = match request.proof_type.as_deref() {
+        Some("for-aggr") => ProofType::ForAggr,
+        _ => ProofType::Single,
     };
     
     // Get global state
     let global_state = GLOBAL_STATE.get().expect("Global state not initialized");
     let global_guard = global_state.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock global state".to_string()))?;
     
-    // Load the circuit and witness
-    let mut circuit = global_guard.circuit.clone();
-    circuit.load_graph_witness(&witness).map_err(|e| {
-        error!("Failed to load graph witness: {}", e);
-        (StatusCode::BAD_REQUEST, format!("Failed to load graph witness: {}", e))
-    })?;
-    
-    // Prepare public inputs and get pretty format
-    let pretty_public_inputs = circuit.pretty_public_inputs(&witness).map_err(|e| {
-        error!("Failed to get pretty public inputs: {}", e);
-        (StatusCode::BAD_REQUEST, format!("Failed to get pretty public inputs: {}", e))
-    })?;
-    
-    let public_inputs = circuit.prepare_public_inputs(&witness).map_err(|e| {
-        error!("Failed to prepare public inputs: {}", e);
-        (StatusCode::BAD_REQUEST, format!("Failed to prepare public inputs: {}", e))
-    })?;
-    
-    // Get proof split commitments from witness
-    let proof_split_commits: Option<crate::pfsys::ProofSplitCommit> = witness.into();
-    
-    // Get circuit settings for commitment type
-    let circuit_settings = circuit.settings();
-    let commitment = circuit_settings.run_args.commitment.into();
-    let strategy: crate::pfsys::StrategyType = crate::pfsys::ProofType::Single.into();
-    
-    // Create proof using the loaded pk and params with proper strategy
-    let result = match strategy {
-        crate::pfsys::StrategyType::Single => {
-            crate::pfsys::create_proof_circuit::<
-                halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-                GraphCircuit,
-                halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
-                halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
-                halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
-                _,
-                snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
-                snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
-            >(
-                circuit,
-                vec![public_inputs],
-                &global_guard.params,
-                &global_guard.pk,
-                check_mode,
-                commitment,
-                transcript_type,
-                proof_split_commits,
-                None, // protocol
-            )
-        }
-        crate::pfsys::StrategyType::Accum => {
-            let protocol = Some(snark_verifier::system::halo2::compile(
-                &global_guard.params,
-                global_guard.pk.get_vk(),
-                snark_verifier::system::halo2::Config::kzg().with_num_instance(vec![public_inputs.len()]),
-            ));
-            
-            crate::pfsys::create_proof_circuit::<
-                 halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-                 GraphCircuit,
-                 halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
-                 halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
-                 halo2_proofs::poly::kzg::strategy::AccumulatorStrategy<_>,
-                 _,
-                 PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
-                 PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
-             >(
-                circuit,
-                vec![public_inputs],
-                &global_guard.params,
-                &global_guard.pk,
-                check_mode,
-                commitment,
-                transcript_type,
-                proof_split_commits,
-                protocol,
-            )
-        }
-    };
+    // Use the optimized prove function with pre-loaded PK and params
+    let result = prove_with_preloaded_pk(
+        request.witness_path.clone(),
+        global_guard.circuit.clone(),
+        &global_guard.pk,
+        &global_guard.params,
+        Some(request.proof_path.clone()),
+        proof_type,
+        check_mode,
+    );
     
     match result {
-        Ok(mut snark) => {
-            // Set pretty public inputs like in the original prove function
-            snark.pretty_public_inputs = pretty_public_inputs;
-            
-            // Save the proof to the requested path
-            snark.save(&request.proof_path).map_err(|e| {
-                error!("Failed to save proof: {}", e);
-                (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to save proof: {}", e))
-            })?;
-            
+        Ok(_) => {
             let elapsed = start_time.elapsed().as_millis() as u64;
             info!("Proof generated successfully in {}ms", elapsed);
             
