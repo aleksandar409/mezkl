@@ -104,14 +104,14 @@ pub async fn start_service(
     info!("Proving key loaded successfully! Service ready to accept requests.");
     
     // Create service state
-    let state = Arc::new(Mutex::new(ServiceState {
+    let state = ServiceState {
         circuit,
         pk,
         params,
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
         max_concurrent,
         stats: Arc::new(Mutex::new(ServiceStats::new())),
-    }));
+    };
     
     // Create router
     let app = Router::new()
@@ -133,15 +133,14 @@ pub async fn start_service(
 
 #[axum::debug_handler]
 async fn prove_handler(
-    State(state): State<Arc<Mutex<ServiceState>>>,
+    State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
-    let state_guard = state.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let stats = state_guard.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let start_time = std::time::Instant::now();
     
     // Acquire semaphore permit for concurrency control
-    let _permit = state_guard.semaphore.acquire().await.map_err(|_| {
+    let _permit = state.semaphore.acquire().await.map_err(|_| {
         error!("Failed to acquire semaphore permit");
         StatusCode::SERVICE_UNAVAILABLE
     })?;
@@ -170,7 +169,7 @@ async fn prove_handler(
     };
     
     // Load the circuit and witness
-    let mut circuit = state_guard.circuit.clone();
+    let mut circuit = state.circuit.clone();
     circuit.load_graph_witness(&witness).map_err(|e| {
         error!("Failed to load graph witness: {}", e);
         StatusCode::BAD_REQUEST
@@ -195,8 +194,8 @@ async fn prove_handler(
     >(
         circuit,
         vec![public_inputs],
-        &state_guard.params,
-        &state_guard.pk,
+        &state.params,
+        &state.pk,
         check_mode,
         crate::Commitments::KZG,
         transcript_type,
@@ -238,18 +237,17 @@ async fn prove_handler(
 
 #[axum::debug_handler]
 async fn health_handler(
-    State(state): State<Arc<Mutex<ServiceState>>>,
+    State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
-    let state_guard = state.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let stats = state_guard.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let uptime = stats.start_time.elapsed().as_secs();
     let total_requests = stats.total_requests.load(std::sync::atomic::Ordering::Relaxed);
-    let active_requests = state_guard.semaphore.available_permits();
+    let active_requests = state.semaphore.available_permits();
     
     Ok(Json(HealthResponse {
         status: "healthy".to_string(),
         uptime_seconds: uptime,
         total_requests,
-        active_requests: state_guard.max_concurrent - active_requests,
+        active_requests: state.max_concurrent - active_requests,
     }))
 }
