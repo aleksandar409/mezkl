@@ -1,4 +1,4 @@
-use crate::pfsys::{load_pk, load_srs_prover, PfsysError, ProofType, TranscriptType};
+use crate::pfsys::{load_pk, load_srs_prover, ProofType, TranscriptType};
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
 use axum::{
