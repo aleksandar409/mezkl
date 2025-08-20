@@ -42,6 +42,9 @@ unzip-n = "0.1.2"
 num = "0.4.1"
 tosubcommand = { git = "https://github.com/zkonduit/enum_to_subcommand", package = "tosubcommand", optional = true }
 semver = { version = "1.0.22", optional = true }
+axum = "0.7.0"
+tower-http = "0.5.0"
+dirs = "5.0.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 serde_json = { version = "1.0.97", features = ["float_roundtrip", "raw_value"] }
@@ -277,19 +280,19 @@ macos-metal = ["halo2_proofs/macos"]
 ios-metal = ["halo2_proofs/ios"]
 
 [patch.'https://github.com/Nemanja0113/halo2b']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#cfc12a699cde170197fe8ac1ae2b20e91c70af09", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
 
 [patch.'https://github.com/Nemanja0113/halo2b#0654e92bdf725fd44d849bfef3643870a8c7d50b']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#cfc12a699cde170197fe8ac1ae2b20e91c70af09", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
 
 [patch.'https://github.com/zkonduit/halo2']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#cfc12a699cde170197fe8ac1ae2b20e91c70af09", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
 
 [patch.'https://github.com/zkonduit/halo2#0654e92bdf725fd44d849bfef3643870a8c7d50b']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#cfc12a699cde170197fe8ac1ae2b20e91c70af09", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
 
 [patch.'https://github.com/zkonduit/halo2#38abade26078496aa4d8738b967b0e7fa5d9505c']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#cfc12a699cde170197fe8ac1ae2b20e91c70af09", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
 
 
 
