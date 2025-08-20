@@ -104,14 +104,14 @@ pub async fn start_service(
     info!("Proving key loaded successfully! Service ready to accept requests.");
     
     // Create service state
-    let state = Arc::new(ServiceState {
+    let state = ServiceState {
         circuit,
         pk,
         params,
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
         max_concurrent,
         stats: Arc::new(Mutex::new(ServiceStats::new())),
-    });
+    };
     
     // Create router
     let app = Router::new()
@@ -121,17 +121,18 @@ pub async fn start_service(
         .with_state(state);
     
     // Start server
-    let addr = format!("{}:{}", host, port);
+    let addr = format!("{}:{}", host, port).parse()?;
     info!("Server listening on {}", addr);
     
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    axum::serve(listener, app).await?;
+    axum::Server::bind(&addr)
+        .serve(app.into_make_service())
+        .await?;
     
     Ok(())
 }
 
 async fn prove_handler(
-    State(state): State<Arc<ServiceState>>,
+    State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -234,7 +235,7 @@ async fn prove_handler(
 }
 
 async fn health_handler(
-    State(state): State<Arc<ServiceState>>,
+    State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let uptime = stats.start_time.elapsed().as_secs();
