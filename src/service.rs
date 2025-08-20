@@ -130,6 +130,7 @@ pub async fn start_service(
     Ok(())
 }
 
+#[axum::debug_handler]
 async fn prove_handler(
     State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
@@ -233,6 +234,7 @@ async fn prove_handler(
     }
 }
 
+#[axum::debug_handler]
 async fn health_handler(
     State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
