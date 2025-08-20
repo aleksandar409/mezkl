@@ -54,7 +54,6 @@ use halo2curves::bn256::{Bn256, Fr, G1Affine};
 // Global cache for proving keys to avoid reloading from disk
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::Instant as StdInstant;
 use std::fs;
 use lazy_static::lazy_static;
 
