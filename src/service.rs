@@ -1,6 +1,9 @@
-use crate::pfsys::{load_pk, load_srs_prover, ProofType, TranscriptType};
+use crate::pfsys::{load_pk, ProofType, TranscriptType, create_proof_circuit};
+use crate::pfsys::srs::load_srs_prover;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
+use halo2_proofs::transcript::{TranscriptWriterBuffer, TranscriptReadBuffer};
+use std::io::Cursor;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -14,6 +17,7 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 use tower_http::cors::CorsLayer;
 use log::{info, error, debug};
+use dirs;
 
 #[derive(Debug, Clone)]
 pub struct ServiceState {
@@ -119,9 +123,7 @@ pub async fn start_service(
     let addr = format!("{}:{}", host, port).parse()?;
     info!("Server listening on {}", addr);
     
-    axum::Server::bind(&addr)
-        .serve(app.into_make_service())
-        .await?;
+    axum::serve(app, addr).await?;
     
     Ok(())
 }
@@ -161,23 +163,40 @@ async fn prove_handler(
         _ => TranscriptType::EVM,
     };
     
-    // Create circuit with witness
-    let circuit_with_witness = state.circuit.clone().with_witness(witness);
+    // Load the circuit and witness
+    let mut circuit = state.circuit.clone();
+    circuit.load_graph_witness(&witness)?;
     
-    // Generate proof using the existing prove function
-    let result = crate::prove(
-        request.witness_path,
-        request.proof_path.clone(),
-        state.params.clone(),
-        state.pk.clone(),
+    // Prepare public inputs
+    let public_inputs = circuit.prepare_public_inputs(&witness)?;
+    
+    // Create proof using the loaded pk and params
+    let result = crate::pfsys::create_proof_circuit::<
+        halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
+        _,
+        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<_>,
+        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<_>,
+        halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
+        _,
+        halo2_proofs::transcript::TranscriptWriterBuffer<_, _, _>,
+        halo2_proofs::transcript::TranscriptReadBuffer<_, _, _>,
+    >(
+        circuit,
+        vec![public_inputs],
+        &state.params,
+        &state.pk,
         check_mode,
-        ProofType::Single,
+        crate::Commitments::KZG,
         transcript_type,
         None, // split
+        None, // protocol
     );
     
     match result {
-        Ok(_) => {
+        Ok(snark) => {
+            // Save the proof to the requested path
+            snark.save(&request.proof_path)?;
+            
             let elapsed = start_time.elapsed().as_millis() as u64;
             info!("Proof generated successfully in {}ms", elapsed);
             
