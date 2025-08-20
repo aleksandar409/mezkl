@@ -53,6 +53,7 @@ pub struct HealthResponse {
     pub active_requests: usize,
 }
 
+#[derive(Debug)]
 pub struct ServiceStats {
     pub start_time: std::time::Instant,
     pub total_requests: std::sync::atomic::AtomicU64,
@@ -118,7 +119,7 @@ pub async fn start_service(
         .route("/prove", post(prove_handler))
         .route("/health", get(health_handler))
         .layer(CorsLayer::permissive())
-        .with_state(Arc::new(state));
+        .with_state(state);
     
     // Start server
     let addr = format!("{}:{}", host, port);
@@ -130,8 +131,9 @@ pub async fn start_service(
     Ok(())
 }
 
+#[axum::debug_handler]
 async fn prove_handler(
-    State(state): State<Arc<ServiceState>>,
+    State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -180,16 +182,7 @@ async fn prove_handler(
     })?;
     
     // Create proof using the loaded pk and params
-    let result = crate::pfsys::create_proof_circuit::<
-        halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-        _,
-        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<_>,
-        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<_>,
-        halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
-        _,
-        EvmTranscript<_, _, _, _>,
-        EvmTranscript<_, _, _, _>,
-    >(
+    let result = crate::pfsys::create_proof_circuit(
         circuit,
         vec![public_inputs],
         &state.params,
@@ -233,8 +226,9 @@ async fn prove_handler(
     }
 }
 
+#[axum::debug_handler]
 async fn health_handler(
-    State(state): State<Arc<ServiceState>>,
+    State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let uptime = stats.start_time.elapsed().as_secs();
