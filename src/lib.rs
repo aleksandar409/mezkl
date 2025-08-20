@@ -157,6 +157,7 @@ pub mod graph;
 pub mod logger;
 /// Tools for proofs and verification used by cli
 pub mod pfsys;
+pub mod service;
 /// srs sha hashes
 #[cfg(all(
     feature = "ezkl",

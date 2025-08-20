@@ -949,6 +949,28 @@ pub enum Commands {
         #[arg(value_hint = clap::ValueHint::Other, short='v', long)]
         version: Option<String>,
     },
+    
+    /// Starts a long-running service for efficient proving operations
+    Serve {
+        /// The path to the compiled model file (generated using the compile-circuit command)
+        #[arg(short = 'M', long, default_value = DEFAULT_COMPILED_CIRCUIT, value_hint = clap::ValueHint::FilePath)]
+        compiled_circuit: Option<PathBuf>,
+        /// The path to the proving key file
+        #[arg(long, default_value = DEFAULT_PK, value_hint = clap::ValueHint::FilePath)]
+        pk_path: Option<PathBuf>,
+        /// The path to SRS, if None will use ~/.ezkl/srs/kzg{logrows}.srs
+        #[arg(long, value_hint = clap::ValueHint::FilePath)]
+        srs_path: Option<PathBuf>,
+        /// Host address to bind the service to
+        #[arg(long, default_value = "127.0.0.1", value_hint = clap::ValueHint::Other)]
+        host: String,
+        /// Port to bind the service to
+        #[arg(long, default_value = "8080", value_hint = clap::ValueHint::Other)]
+        port: u16,
+        /// Maximum number of concurrent proving operations
+        #[arg(long, default_value = "4", value_hint = clap::ValueHint::Other)]
+        max_concurrent: usize,
+    },
 }
 
 impl Commands {
