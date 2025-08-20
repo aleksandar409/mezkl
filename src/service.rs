@@ -252,7 +252,6 @@ async fn prove_handler(
 
 #[axum::debug_handler]
 async fn health_handler(
-ll
     State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

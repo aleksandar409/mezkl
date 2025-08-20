@@ -42,8 +42,8 @@ unzip-n = "0.1.2"
 num = "0.4.1"
 tosubcommand = { git = "https://github.com/zkonduit/enum_to_subcommand", package = "tosubcommand", optional = true }
 semver = { version = "1.0.22", optional = true }
-axum = { version = "0.6.20", features = ["macros"], optional = true }
-tower-http = { version = "0.4.4", features = ["cors"], optional = true }
+axum = { version = "0.7", features = ["macros"], optional = true }
+tower-http = { version = "0.5", features = ["cors"], optional = true }
 dirs = { version = "5.0.1", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
