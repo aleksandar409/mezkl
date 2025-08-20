@@ -1,4 +1,4 @@
-use crate::pfsys::{load_pk, TranscriptType};
+use crate::pfsys::{load_pk, TranscriptType, ProofType, StrategyType};
 use crate::pfsys::srs::load_srs_prover;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
@@ -238,36 +238,84 @@ async fn prove_handler(
         (StatusCode::BAD_REQUEST, format!("Failed to load graph witness: {}", e))
     })?;
     
-    // Prepare public inputs
+    // Prepare public inputs and get pretty format
+    let pretty_public_inputs = circuit.pretty_public_inputs(&witness).map_err(|e| {
+        error!("Failed to get pretty public inputs: {}", e);
+        (StatusCode::BAD_REQUEST, format!("Failed to get pretty public inputs: {}", e))
+    })?;
+    
     let public_inputs = circuit.prepare_public_inputs(&witness).map_err(|e| {
         error!("Failed to prepare public inputs: {}", e);
         (StatusCode::BAD_REQUEST, format!("Failed to prepare public inputs: {}", e))
     })?;
     
-    // Create proof using the loaded pk and params
-    let result = crate::pfsys::create_proof_circuit::<
-        halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-        GraphCircuit,
-        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
-        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
-        halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
-        _,
-        snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
-        snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
-    >(
-        circuit,
-        vec![public_inputs],
-        &global_guard.params,
-        &global_guard.pk,
-        check_mode,
-        crate::Commitments::KZG,
-        transcript_type,
-        None, // split
-        None, // protocol
-    );
+    // Get proof split commitments from witness
+    let proof_split_commits: Option<crate::pfsys::ProofSplitCommit> = witness.into();
+    
+    // Get circuit settings for commitment type
+    let circuit_settings = circuit.settings();
+    let commitment = circuit_settings.run_args.commitment.into();
+    let strategy: crate::pfsys::StrategyType = crate::pfsys::ProofType::EVM.into();
+    
+    // Create proof using the loaded pk and params with proper strategy
+    let result = match strategy {
+        crate::pfsys::StrategyType::Single => {
+            crate::pfsys::create_proof_circuit::<
+                halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
+                GraphCircuit,
+                halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
+                halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
+                halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
+                _,
+                snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
+                snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
+            >(
+                circuit,
+                vec![public_inputs],
+                &global_guard.params,
+                &global_guard.pk,
+                check_mode,
+                commitment,
+                transcript_type,
+                proof_split_commits,
+                None, // protocol
+            )
+        }
+        crate::pfsys::StrategyType::Accum => {
+            let protocol = Some(snark_verifier::system::halo2::compile(
+                &global_guard.params,
+                global_guard.pk.get_vk(),
+                snark_verifier::system::halo2::Config::kzg().with_num_instance(vec![public_inputs.len()]),
+            ));
+            
+            crate::pfsys::create_proof_circuit::<
+                halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
+                GraphCircuit,
+                halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
+                halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
+                halo2_proofs::poly::kzg::strategy::AccumulatorStrategy<_>,
+                _,
+                snark_verifier::system::halo2::transcript::evm::PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
+                snark_verifier::system::halo2::transcript::evm::PoseidonTranscript<snark_verifier::loader::native::NativeLoader, _>,
+            >(
+                circuit,
+                vec![public_inputs],
+                &global_guard.params,
+                &global_guard.pk,
+                check_mode,
+                commitment,
+                transcript_type,
+                proof_split_commits,
+                protocol,
+            )
+        }
+    };
     
     match result {
-        Ok(snark) => {
+        Ok(mut snark) => {
+            // Set pretty public inputs like in the original prove function
+            snark.pretty_public_inputs = pretty_public_inputs;
+            
             // Save the proof to the requested path
             snark.save(&request.proof_path).map_err(|e| {
                 error!("Failed to save proof: {}", e);
