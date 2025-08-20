@@ -8,6 +8,7 @@ use axum::{
     response::Json,
     routing::{post, get},
     Router,
+    serve,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -16,56 +17,91 @@ use tokio::sync::Semaphore;
 use tower_http::cors::CorsLayer;
 use log::{info, error, debug};
 use dirs;
+use tokio::net::TcpListener;
 
-#[derive(Debug, Clone)]
-pub struct ServiceState {
-    pub semaphore: Arc<Semaphore>,
-    pub max_concurrent: usize,
-    pub stats: Arc<Mutex<ServiceStats>>,
-}
+/// Default path for the compiled circuit
+pub const DEFAULT_COMPILED_CIRCUIT: &str = "compiled_circuit.json";
+/// Default path for the proving key
+pub const DEFAULT_PK: &str = "pk.key";
 
+/// Global state for the service
 static GLOBAL_STATE: OnceLock<Arc<Mutex<GlobalState>>> = OnceLock::new();
 
+/// Global state containing circuit and proving key
 #[derive(Debug)]
 struct GlobalState {
+    /// The compiled circuit
     pub circuit: GraphCircuit,
+    /// The proving key
     pub pk: halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
+    /// The SRS parameters
     pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
 }
 
+/// Global service state shared across all requests
+#[derive(Clone, Debug)]
+pub struct ServiceState {
+    /// Semaphore for controlling concurrent requests
+    pub semaphore: Arc<Semaphore>,
+    /// Maximum number of concurrent requests allowed
+    pub max_concurrent: usize,
+    /// Statistics tracking for the service
+    pub stats: Arc<Mutex<ServiceStats>>,
+}
+
+/// Request structure for proof generation
 #[derive(Debug, Deserialize)]
 pub struct ProveRequest {
+    /// Path to the witness file
     pub witness_path: PathBuf,
+    /// Path where the proof will be saved
     pub proof_path: PathBuf,
+    /// Optional check mode for circuit validation
     pub check_mode: Option<String>,
+    /// Optional proof type specification
     pub proof_type: Option<String>,
+    /// Optional transcript type for the proof
     pub transcript_type: Option<String>,
 }
 
+/// Response structure for proof generation requests
 #[derive(Debug, Serialize)]
 pub struct ProveResponse {
+    /// Whether the proof generation was successful
     pub success: bool,
+    /// Human-readable message about the result
     pub message: String,
+    /// Path to the generated proof file (if successful)
     pub proof_path: Option<String>,
+    /// Time taken to generate the proof in milliseconds
     pub elapsed_ms: u64,
 }
 
+/// Response structure for health check requests
 #[derive(Debug, Serialize)]
 pub struct HealthResponse {
+    /// Current status of the service
     pub status: String,
+    /// Service uptime in seconds
     pub uptime_seconds: u64,
+    /// Total number of requests processed
     pub total_requests: u64,
+    /// Number of currently active requests
     pub active_requests: usize,
 }
 
+/// Statistics tracking for the service
 #[derive(Debug)]
 pub struct ServiceStats {
+    /// When the service started
     pub start_time: std::time::Instant,
+    /// Total number of requests processed
     pub total_requests: std::sync::atomic::AtomicU64,
 }
 
 impl ServiceStats {
-    fn new() -> Self {
+    /// Creates a new ServiceStats instance
+    pub fn new() -> Self {
         Self {
             start_time: std::time::Instant::now(),
             total_requests: std::sync::atomic::AtomicU64::new(0),
@@ -73,6 +109,18 @@ impl ServiceStats {
     }
 }
 
+/// Starts the HTTP service for proof generation
+///
+/// # Arguments
+/// * `compiled_circuit_path` - Path to the compiled circuit file
+/// * `pk_path` - Path to the proving key file
+/// * `srs_path` - Optional path to the SRS file
+/// * `host` - Host address to bind to
+/// * `port` - Port number to bind to
+/// * `max_concurrent` - Maximum number of concurrent requests
+///
+/// # Returns
+/// Returns a Result indicating success or failure
 pub async fn start_service(
     compiled_circuit_path: PathBuf,
     pk_path: PathBuf,
@@ -132,10 +180,11 @@ pub async fn start_service(
         .with_state(state);
     
     // Start server
-    let addr = format!("{}:{}", host, port).parse()?;
+    let addr: std::net::SocketAddr = format!("{}:{}", host, port).parse()?;
+    let listener = TcpListener::bind(addr).await?;
     info!("Server listening on {}", addr);
     
-    axum::serve(app.into_make_service(), addr).await?;
+    serve(listener, app).await?;
     
     Ok(())
 }
@@ -143,25 +192,27 @@ pub async fn start_service(
 async fn prove_handler(
     State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
-) -> Result<Json<ProveResponse>, StatusCode> {
-    let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+) -> Result<Json<ProveResponse>, (StatusCode, String)> {
     let start_time = std::time::Instant::now();
     
     // Acquire semaphore permit for concurrency control
     let _permit = state.semaphore.acquire().await.map_err(|_| {
         error!("Failed to acquire semaphore permit");
-        StatusCode::SERVICE_UNAVAILABLE
+        (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable".to_string())
     })?;
     
     // Increment request counter
-    stats.total_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    {
+        let stats = state.stats.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock stats".to_string()))?;
+        stats.total_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     
     debug!("Processing prove request: {:?}", request);
     
     // Load witness
     let witness = GraphWitness::from_path(request.witness_path.clone()).map_err(|e| {
         error!("Failed to load witness: {}", e);
-        StatusCode::BAD_REQUEST
+        (StatusCode::BAD_REQUEST, format!("Failed to load witness: {}", e))
     })?;
     
     // Parse options
@@ -178,19 +229,19 @@ async fn prove_handler(
     
     // Get global state
     let global_state = GLOBAL_STATE.get().expect("Global state not initialized");
-    let global_guard = global_state.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let global_guard = global_state.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock global state".to_string()))?;
     
     // Load the circuit and witness
     let mut circuit = global_guard.circuit.clone();
     circuit.load_graph_witness(&witness).map_err(|e| {
         error!("Failed to load graph witness: {}", e);
-        StatusCode::BAD_REQUEST
+        (StatusCode::BAD_REQUEST, format!("Failed to load graph witness: {}", e))
     })?;
     
     // Prepare public inputs
     let public_inputs = circuit.prepare_public_inputs(&witness).map_err(|e| {
         error!("Failed to prepare public inputs: {}", e);
-        StatusCode::BAD_REQUEST
+        (StatusCode::BAD_REQUEST, format!("Failed to prepare public inputs: {}", e))
     })?;
     
     // Create proof using the loaded pk and params
@@ -220,7 +271,7 @@ async fn prove_handler(
             // Save the proof to the requested path
             snark.save(&request.proof_path).map_err(|e| {
                 error!("Failed to save proof: {}", e);
-                StatusCode::INTERNAL_SERVER_ERROR
+                (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to save proof: {}", e))
             })?;
             
             let elapsed = start_time.elapsed().as_millis() as u64;
@@ -249,10 +300,15 @@ async fn prove_handler(
 
 async fn health_handler(
     State(state): State<ServiceState>,
-) -> Result<Json<HealthResponse>, StatusCode> {
-    let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let uptime = stats.start_time.elapsed().as_secs();
-    let total_requests = stats.total_requests.load(std::sync::atomic::Ordering::Relaxed);
+) -> Result<Json<HealthResponse>, (StatusCode, String)> {
+    let uptime = {
+        let stats = state.stats.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock stats".to_string()))?;
+        stats.start_time.elapsed().as_secs()
+    };
+    let total_requests = {
+        let stats = state.stats.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock stats".to_string()))?;
+        stats.total_requests.load(std::sync::atomic::Ordering::Relaxed)
+    };
     let active_requests = state.semaphore.available_permits();
     
     Ok(Json(HealthResponse {

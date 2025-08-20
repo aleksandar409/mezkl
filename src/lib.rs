@@ -158,6 +158,7 @@ pub mod logger;
 /// Tools for proofs and verification used by cli
 pub mod pfsys;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+/// HTTP service for proof generation
 pub mod service;
 /// srs sha hashes
 #[cfg(all(

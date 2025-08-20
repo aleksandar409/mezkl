@@ -474,6 +474,7 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
         }
         #[cfg(not(feature = "no-update"))]
         Commands::Update { version } => update_ezkl_binary(&version).map(|e| e.to_string()),
+        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32"), not(feature = "icicle")))]
         Commands::Serve {
             compiled_circuit,
             pk_path,
@@ -496,6 +497,10 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
             .await
             .map(|_| "Service started successfully".to_string())
             .map_err(|e| EZKLError::UncategorizedError(e.to_string()))
+        }
+        #[cfg(any(not(feature = "ezkl"), target_arch = "wasm32", feature = "icicle"))]
+        Commands::Serve { .. } => {
+            Err(EZKLError::UncategorizedError("Service feature is not available with icicle feature".to_string()))
         }
     }
 }
