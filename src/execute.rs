@@ -1489,10 +1489,10 @@ pub(crate) async fn create_evm_verifier(
     let vk = load_vk::<KZGCommitmentScheme<Bn256>, GraphCircuit>(vk_path, settings)?;
     trace!("params computed");
 
-    let generator = halo2solidity_verifier::SolidityGenerator::new(
+    let generator = halo2_solidity_verifier::SolidityGenerator::new(
         &params,
         &vk,
-        halo2solidity_verifier::BatchOpenScheme::Bdfg21,
+        halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
         num_instance,
     );
     let (verifier_solidity, name) = if reusable {
@@ -1532,10 +1532,10 @@ pub(crate) async fn create_evm_vka(
     let vk = load_vk::<KZGCommitmentScheme<Bn256>, GraphCircuit>(vk_path, settings)?;
     trace!("params computed");
 
-    let generator = halo2solidity_verifier::SolidityGenerator::new(
+    let generator = halo2_solidity_verifier::SolidityGenerator::new(
         &params,
         &vk,
-        halo2solidity_verifier::BatchOpenScheme::Bdfg21,
+        halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
         num_instance,
     );
 
@@ -1692,7 +1692,7 @@ pub(crate) fn encode_evm_calldata(
 
     let flattened_instances = snark.instances.into_iter().flatten();
 
-    let encoded = halo2solidity_verifier::encode_calldata(
+    let encoded = halo2_solidity_verifier::encode_calldata(
         addr_vk
             .as_ref()
             .map(|x| alloy::primitives::Address::from(*x).0)
@@ -1777,14 +1777,14 @@ pub(crate) async fn create_evm_aggregate_verifier(
 
     let agg_vk = load_vk::<KZGCommitmentScheme<Bn256>, AggregationCircuit>(vk_path, ())?;
 
-    let mut generator = halo2solidity_verifier::SolidityGenerator::new(
+    let mut generator = halo2_solidity_verifier::SolidityGenerator::new(
         &params,
         &agg_vk,
-        halo2solidity_verifier::BatchOpenScheme::Bdfg21,
+        halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
         num_instance,
     );
 
-    let acc_encoding = halo2solidity_verifier::AccumulatorEncoding::new(
+    let acc_encoding = halo2_solidity_verifier::AccumulatorEncoding::new(
         0,
         AggregationCircuit::num_limbs(),
         AggregationCircuit::num_bits(),
