@@ -2,6 +2,7 @@ use crate::pfsys::{load_pk, TranscriptType};
 use crate::pfsys::srs::load_srs_prover;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
+use snark_verifier::system::halo2::transcript::evm::EvmTranscript;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -11,7 +12,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
 use tower_http::cors::CorsLayer;
 use log::{info, error, debug};
@@ -117,23 +118,24 @@ pub async fn start_service(
         .route("/prove", post(prove_handler))
         .route("/health", get(health_handler))
         .layer(CorsLayer::permissive())
-        .with_state(Arc::new((state, stats)));
+        .with_state(Arc::new((state, Mutex::new(stats))));
     
     // Start server
-    let addr = format!("{}:{}", host, port).parse()?;
+    let addr = format!("{}:{}", host, port);
     info!("Server listening on {}", addr);
     
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
     
     Ok(())
 }
 
 async fn prove_handler(
-    State(state_and_stats): State<Arc<(ServiceState, ServiceStats)>>,
+    State(state_and_stats): State<Arc<(ServiceState, Mutex<ServiceStats>)>>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
-    let (state, stats) = &mut *state_and_stats;
+    let (state, stats_mutex) = &*state_and_stats;
+    let mut stats = stats_mutex.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let start_time = std::time::Instant::now();
     
     // Acquire semaphore permit for concurrency control
@@ -186,8 +188,8 @@ async fn prove_handler(
         halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<_>,
         halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
         _,
-        crate::pfsys::EvmTranscript<_, _, _, _>,
-        crate::pfsys::EvmTranscript<_, _, _, _>,
+        EvmTranscript<_, _, _, _>,
+        EvmTranscript<_, _, _, _>,
     >(
         circuit,
         vec![public_inputs],
@@ -233,17 +235,18 @@ async fn prove_handler(
 }
 
 async fn health_handler(
-    State(state_and_stats): State<Arc<(ServiceState, ServiceStats)>>,
-) -> Json<HealthResponse> {
-    let (state, stats) = &*state_and_stats;
+    State(state_and_stats): State<Arc<(ServiceState, Mutex<ServiceStats>)>>,
+) -> Result<Json<HealthResponse>, StatusCode> {
+    let (state, stats_mutex) = &*state_and_stats;
+    let stats = stats_mutex.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let uptime = stats.start_time.elapsed().as_secs();
     let total_requests = stats.total_requests.load(std::sync::atomic::Ordering::Relaxed);
     let active_requests = state.semaphore.available_permits();
     
-    Json(HealthResponse {
+    Ok(Json(HealthResponse {
         status: "healthy".to_string(),
         uptime_seconds: uptime,
         total_requests,
         active_requests: state.max_concurrent - active_requests,
-    })
+    }))
 }
