@@ -9,9 +9,6 @@ use halo2curves::bn256::{Bn256, Fr, G1Affine};
 use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
 use halo2_proofs::poly::kzg::multiopen::{ProverSHPLONK, VerifierSHPLONK};
 use halo2_proofs::poly::kzg::strategy::{SingleStrategy as KZGSingleStrategy, AccumulatorStrategy as KZGAccumulatorStrategy};
-use halo2_proofs::poly::ipa::commitment::IPACommitmentScheme;
-use halo2_proofs::poly::ipa::multiopen::{ProverIPA, VerifierIPA};
-use halo2_proofs::poly::ipa::strategy::{SingleStrategy as IPASingleStrategy, AccumulatorStrategy as IPAAccumulatorStrategy};
 use snark_verifier::system::halo2::{compile, Config};
 use snark_verifier::system::halo2::transcript::evm::EvmTranscript;
 use snark_verifier::loader::native::NativeLoader;
@@ -315,12 +312,6 @@ async fn prove_handler(
     }
     
     debug!("Processing prove request: {:?}", request);
-    
-    // Load witness
-    let witness = GraphWitness::from_path(request.witness_path.clone()).map_err(|e| {
-        error!("Failed to load witness: {}", e);
-        (StatusCode::BAD_REQUEST, format!("Failed to load witness: {}", e))
-    })?;
     
     // Parse options
     let check_mode = match request.check_mode.as_deref() {
