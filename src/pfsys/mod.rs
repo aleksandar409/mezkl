@@ -56,9 +56,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant as StdInstant;
 use std::fs;
-use std::path::Path;
 use lazy_static::lazy_static;
-use serde::{Serialize, Deserialize};
 
 #[derive(Serialize, Deserialize, Clone)]
 struct CacheEntry {
