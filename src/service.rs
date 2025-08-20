@@ -25,6 +25,7 @@ pub struct ServiceState {
     pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
     pub semaphore: Arc<Semaphore>,
     pub max_concurrent: usize,
+    pub stats: Arc<Mutex<ServiceStats>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -109,16 +110,15 @@ pub async fn start_service(
         params,
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
         max_concurrent,
+        stats: Arc::new(Mutex::new(ServiceStats::new())),
     };
-    
-    let stats = ServiceStats::new();
     
     // Create router
     let app = Router::new()
         .route("/prove", post(prove_handler))
         .route("/health", get(health_handler))
         .layer(CorsLayer::permissive())
-        .with_state(Arc::new((state, Mutex::new(stats))));
+        .with_state(Arc::new(state));
     
     // Start server
     let addr = format!("{}:{}", host, port);
@@ -131,11 +131,10 @@ pub async fn start_service(
 }
 
 async fn prove_handler(
-    State(state_and_stats): State<Arc<(ServiceState, Mutex<ServiceStats>)>>,
+    State(state): State<Arc<ServiceState>>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
-    let (state, stats_mutex) = &*state_and_stats;
-    let mut stats = stats_mutex.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let start_time = std::time::Instant::now();
     
     // Acquire semaphore permit for concurrency control
@@ -235,10 +234,9 @@ async fn prove_handler(
 }
 
 async fn health_handler(
-    State(state_and_stats): State<Arc<(ServiceState, Mutex<ServiceStats>)>>,
+    State(state): State<Arc<ServiceState>>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
-    let (state, stats_mutex) = &*state_and_stats;
-    let stats = stats_mutex.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let uptime = stats.start_time.elapsed().as_secs();
     let total_requests = stats.total_requests.load(std::sync::atomic::Ordering::Relaxed);
     let active_requests = state.semaphore.available_permits();
