@@ -145,7 +145,7 @@ async fn prove_handler(
     debug!("Processing prove request: {:?}", request);
     
     // Load witness
-    let witness = GraphWitness::load(&request.witness_path).map_err(|e| {
+    let witness = GraphWitness::from_path(request.witness_path.clone()).map_err(|e| {
         error!("Failed to load witness: {}", e);
         StatusCode::BAD_REQUEST
     })?;
@@ -164,10 +164,16 @@ async fn prove_handler(
     
     // Load the circuit and witness
     let mut circuit = state.circuit.clone();
-    circuit.load_graph_witness(&witness)?;
+    circuit.load_graph_witness(&witness).map_err(|e| {
+        error!("Failed to load graph witness: {}", e);
+        StatusCode::BAD_REQUEST
+    })?;
     
     // Prepare public inputs
-    let public_inputs = circuit.prepare_public_inputs(&witness)?;
+    let public_inputs = circuit.prepare_public_inputs(&witness).map_err(|e| {
+        error!("Failed to prepare public inputs: {}", e);
+        StatusCode::BAD_REQUEST
+    })?;
     
     // Create proof using the loaded pk and params
     let result = crate::pfsys::create_proof_circuit::<
@@ -194,7 +200,10 @@ async fn prove_handler(
     match result {
         Ok(snark) => {
             // Save the proof to the requested path
-            snark.save(&request.proof_path)?;
+            snark.save(&request.proof_path).map_err(|e| {
+                error!("Failed to save proof: {}", e);
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
             
             let elapsed = start_time.elapsed().as_millis() as u64;
             info!("Proof generated successfully in {}ms", elapsed);
