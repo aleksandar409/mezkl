@@ -698,7 +698,7 @@ where
 
     // sanity check that the generated proof is valid
     if check_mode == CheckMode::SAFE {
-        debug!("verifying generated proof");
+        info!("verifying generated proof");
         let verifier_params = params.verifier_params();
         verify_proof_circuit::<V, Scheme, Strategy, E, TR>(
             &checkable_pf,
@@ -866,7 +866,7 @@ where
     Scheme::Curve: SerdeObject + CurveAffine,
     Scheme::Scalar: PrimeField + SerdeObject + FromUniformBytes<64>,
 {
-    debug!("loading verification key from {:?}", path);
+    info!("loading verification key from {:?}", path);
     let f = File::open(path.clone()).map_err(|e| PfsysError::LoadVk(format!("{}", e)))?;
     let mut reader = BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
     let vk = VerifyingKey::<Scheme::Curve>::read::<_, C>(
@@ -888,23 +888,23 @@ where
     Scheme::Curve: SerdeObject + CurveAffine,
     Scheme::Scalar: PrimeField + SerdeObject + FromUniformBytes<64>,
 {
-    debug!("loading proving key from {:?}", path);
+    info!("loading proving key from {:?}", path);
     let start = instant::Instant::now();
     
     // Check if we can use the global cache (only for KZG with Bn256 for now)
     if std::any::TypeId::of::<Scheme>() == std::any::TypeId::of::<KZGCommitmentScheme<Bn256>>() {
         if let Ok(cache_key) = generate_pk_cache_key(&path) {
-            debug!("Cache key: {}", cache_key);
+            info!("Cache key: {}", cache_key);
             
             // Try to get from cache first
             if let Ok(mut cache) = PK_CACHE.lock() {
-                debug!("Cache size: {}", cache.entries.len());
+                info!("Cache size: {}", cache.entries.len());
                 
                 if let Some(cache_entry) = cache.entries.get(&cache_key) {
                     let current_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
                     let cache_age = current_time.saturating_sub(cache_entry.load_time);
                     let cache_age_duration = std::time::Duration::from_secs(cache_age);
-                    debug!("Cache hit! Age: {:?}, Expiry: {:?}", cache_age_duration, PK_CACHE_EXPIRY);
+                    info!("Cache hit! Age: {:?}, Expiry: {:?}", cache_age_duration, PK_CACHE_EXPIRY);
                     
                     if cache_age_duration < PK_CACHE_EXPIRY {
                         // Deserialize from cached content
@@ -919,13 +919,13 @@ where
                         info!("loaded proving key from cache in {:?}", start.elapsed());
                         return Ok(pk);
                     } else {
-                        debug!("Cache expired, removing entry");
+                        info!("Cache expired, removing entry");
                         // Cache expired, remove it
                         cache.entries.remove(&cache_key);
                         cache.save();
                     }
                 } else {
-                    debug!("Cache miss for key: {}", cache_key);
+                    info!("Cache miss for key: {}", cache_key);
                 }
             }
         }
@@ -947,7 +947,7 @@ where
     // Store in cache for future use (only for KZG with Bn256)
     if std::any::TypeId::of::<Scheme>() == std::any::TypeId::of::<KZGCommitmentScheme<Bn256>>() {
         if let Ok(cache_key) = generate_pk_cache_key(&path) {
-            debug!("Storing in cache with key: {}", cache_key);
+            info!("Storing in cache with key: {}", cache_key);
             
             // Read the file content for caching
             if let Ok(file_content) = fs::read(&path) {
@@ -959,7 +959,7 @@ where
                         file_size,
                     });
                     info!("stored proving key in cache for future use (key: {})", cache_key);
-                    debug!("Cache size after storing: {}", cache.entries.len());
+                    info!("Cache size after storing: {}", cache.entries.len());
                     
                     // Save cache to disk
                     cache.save();
@@ -979,7 +979,7 @@ pub fn save_pk<C: SerdeObject + CurveAffine>(
 where
     C::ScalarExt: FromUniformBytes<64> + SerdeObject,
 {
-    debug!("saving proving key 💾");
+    info!("saving proving key 💾");
     let f = File::create(path)?;
     let mut writer = BufWriter::with_capacity(*EZKL_BUF_CAPACITY, f);
     pk.write(&mut writer, serde_format_from_str(&EZKL_KEY_FORMAT))?;
@@ -996,7 +996,7 @@ pub fn save_vk<C: CurveAffine + SerdeObject>(
 where
     C::ScalarExt: FromUniformBytes<64> + SerdeObject,
 {
-    debug!("saving verification key 💾");
+    info!("saving verification key 💾");
     let f = File::create(path)?;
     let mut writer = BufWriter::with_capacity(*EZKL_BUF_CAPACITY, f);
     vk.write(&mut writer, serde_format_from_str(&EZKL_KEY_FORMAT))?;
@@ -1010,7 +1010,7 @@ pub fn save_params<Scheme: CommitmentScheme>(
     path: &PathBuf,
     params: &'_ Scheme::ParamsVerifier,
 ) -> Result<(), io::Error> {
-    debug!("saving parameters 💾");
+    info!("saving parameters 💾");
     let f = File::create(path)?;
     let mut writer = BufWriter::with_capacity(*EZKL_BUF_CAPACITY, f);
     params.write(&mut writer)?;
