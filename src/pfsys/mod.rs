@@ -902,7 +902,7 @@ where
                 debug!("Cache size: {}", cache.entries.len());
                 
                 if let Some(cache_entry) = cache.entries.get(&cache_key) {
-                    let current_time = StdInstant::now().duration_since(instant::SystemTime::UNIX_EPOCH).unwrap().as_secs();
+                    let current_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
                     let cache_age = current_time.saturating_sub(cache_entry.load_time);
                     let cache_age_duration = std::time::Duration::from_secs(cache_age);
                     debug!("Cache hit! Age: {:?}, Expiry: {:?}", cache_age_duration, PK_CACHE_EXPIRY);
@@ -956,7 +956,7 @@ where
                     let file_size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
                     cache.entries.insert(cache_key.clone(), CacheEntry {
                         content: file_content,
-                        load_time: StdInstant::now().duration_since(instant::SystemTime::UNIX_EPOCH).unwrap().as_secs(),
+                        load_time: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),
                         file_size,
                     });
                     info!("stored proving key in cache for future use (key: {})", cache_key);
@@ -1032,10 +1032,13 @@ pub fn clear_pk_cache() {
 /// Get cache statistics
 pub fn get_pk_cache_stats() -> (usize, usize) {
     if let Ok(cache) = PK_CACHE.lock() {
+        let current_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
         let total_entries = cache.entries.len();
         let expired_entries = cache.entries.iter()
             .filter(|(_, entry)| {
-                StdInstant::now().duration_since(entry.load_time) >= PK_CACHE_EXPIRY
+                let cache_age = current_time.saturating_sub(entry.load_time);
+                let cache_age_duration = std::time::Duration::from_secs(cache_age);
+                cache_age_duration >= PK_CACHE_EXPIRY
             })
             .count();
         (total_entries, expired_entries)
