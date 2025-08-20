@@ -23,6 +23,7 @@ pub struct ServiceState {
     pub pk: halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
     pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
     pub semaphore: Arc<Semaphore>,
+    pub max_concurrent: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,9 +107,10 @@ pub async fn start_service(
         pk,
         params,
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
+        max_concurrent,
     };
     
-    let stats = Arc::new(ServiceStats::new());
+    let stats = ServiceStats::new();
     
     // Create router
     let app = Router::new()
@@ -121,7 +123,8 @@ pub async fn start_service(
     let addr = format!("{}:{}", host, port).parse()?;
     info!("Server listening on {}", addr);
     
-    axum::serve(app, addr).await?;
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await?;
     
     Ok(())
 }
@@ -130,7 +133,7 @@ async fn prove_handler(
     State(state_and_stats): State<Arc<(ServiceState, ServiceStats)>>,
     Json(request): Json<ProveRequest>,
 ) -> Result<Json<ProveResponse>, StatusCode> {
-    let (state, stats) = &*state_and_stats;
+    let (state, stats) = &mut *state_and_stats;
     let start_time = std::time::Instant::now();
     
     // Acquire semaphore permit for concurrency control
@@ -178,13 +181,13 @@ async fn prove_handler(
     // Create proof using the loaded pk and params
     let result = crate::pfsys::create_proof_circuit::<
         halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-        _,
-        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<_>,
-        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<_>,
-        halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
-        _,
-        halo2_proofs::transcript::TranscriptWriterBuffer<_, _, _>,
-        halo2_proofs::transcript::TranscriptReadBuffer<_, _, _>,
+        halo2curves::bn256::Fr,
+        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
+        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
+        halo2_proofs::poly::kzg::strategy::SingleStrategy<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>,
+        halo2curves::bn256::G1Affine,
+        halo2_proofs::transcript::TranscriptWriterBuffer<Vec<u8>, halo2curves::bn256::G1Affine, halo2curves::bn256::Fr>,
+        halo2_proofs::transcript::TranscriptReadBuffer<&[u8], halo2curves::bn256::G1Affine, halo2curves::bn256::Fr>,
     >(
         circuit,
         vec![public_inputs],
@@ -241,6 +244,6 @@ async fn health_handler(
         status: "healthy".to_string(),
         uptime_seconds: uptime,
         total_requests,
-        active_requests: state.semaphore.max_permits() - active_requests,
+        active_requests: state.max_concurrent - active_requests,
     })
 }
