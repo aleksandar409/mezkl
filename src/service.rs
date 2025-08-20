@@ -11,7 +11,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::Semaphore;
 use tower_http::cors::CorsLayer;
 use log::{info, error, debug};
@@ -19,12 +19,18 @@ use dirs;
 
 #[derive(Debug, Clone)]
 pub struct ServiceState {
-    pub circuit: GraphCircuit,
-    pub pk: halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
-    pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
     pub semaphore: Arc<Semaphore>,
     pub max_concurrent: usize,
     pub stats: Arc<Mutex<ServiceStats>>,
+}
+
+static GLOBAL_STATE: OnceLock<Arc<Mutex<GlobalState>>> = OnceLock::new();
+
+#[derive(Debug)]
+struct GlobalState {
+    pub circuit: GraphCircuit,
+    pub pk: halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
+    pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,11 +109,16 @@ pub async fn start_service(
     
     info!("Proving key loaded successfully! Service ready to accept requests.");
     
-    // Create service state
-    let state = ServiceState {
+    // Initialize global state
+    let global_state = Arc::new(Mutex::new(GlobalState {
         circuit,
         pk,
         params,
+    }));
+    GLOBAL_STATE.set(global_state).expect("Failed to set global state");
+    
+    // Create service state
+    let state = ServiceState {
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
         max_concurrent,
         stats: Arc::new(Mutex::new(ServiceStats::new())),
@@ -168,8 +179,12 @@ async fn prove_handler(
         _ => TranscriptType::EVM,
     };
     
+    // Get global state
+    let global_state = GLOBAL_STATE.get().expect("Global state not initialized");
+    let global_guard = global_state.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    
     // Load the circuit and witness
-    let mut circuit = state.circuit.clone();
+    let mut circuit = global_guard.circuit.clone();
     circuit.load_graph_witness(&witness).map_err(|e| {
         error!("Failed to load graph witness: {}", e);
         StatusCode::BAD_REQUEST
@@ -194,8 +209,8 @@ async fn prove_handler(
     >(
         circuit,
         vec![public_inputs],
-        &state.params,
-        &state.pk,
+        &global_guard.params,
+        &global_guard.pk,
         check_mode,
         crate::Commitments::KZG,
         transcript_type,
@@ -237,6 +252,7 @@ async fn prove_handler(
 
 #[axum::debug_handler]
 async fn health_handler(
+ll
     State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
     let stats = state.stats.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
