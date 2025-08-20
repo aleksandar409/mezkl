@@ -2,7 +2,6 @@ use crate::pfsys::{load_pk, TranscriptType};
 use crate::pfsys::srs::load_srs_prover;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
-use snark_verifier::system::halo2::transcript::evm::EvmTranscript;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -131,7 +130,6 @@ pub async fn start_service(
     Ok(())
 }
 
-#[axum::debug_handler]
 async fn prove_handler(
     State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
@@ -182,7 +180,16 @@ async fn prove_handler(
     })?;
     
     // Create proof using the loaded pk and params
-    let result = crate::pfsys::create_proof_circuit(
+    let result = crate::pfsys::create_proof_circuit::<
+        halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
+        halo2curves::bn256::Fr,
+        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
+        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
+        halo2_proofs::poly::kzg::strategy::SingleStrategy<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>,
+        halo2curves::bn256::G1Affine,
+        snark_verifier::system::halo2::transcript::evm::EvmTranscript<halo2curves::bn256::G1Affine, _, _, _>,
+        snark_verifier::system::halo2::transcript::evm::EvmTranscript<halo2curves::bn256::G1Affine, _, _, _>,
+    >(
         circuit,
         vec![public_inputs],
         &state.params,
@@ -226,7 +233,6 @@ async fn prove_handler(
     }
 }
 
-#[axum::debug_handler]
 async fn health_handler(
     State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
