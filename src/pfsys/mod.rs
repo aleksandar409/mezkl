@@ -28,7 +28,7 @@ use halo2curves::CurveAffine;
 use halo2curves::ff::{FromUniformBytes, PrimeField, WithSmallOrderMulGroup};
 use halo2curves::serde::SerdeObject;
 use instant::Instant;
-use log::{debug, info, trace};
+use log::{info, trace};
 #[cfg(not(feature = "det-prove"))]
 use rand::rngs::OsRng;
 #[cfg(feature = "det-prove")]
