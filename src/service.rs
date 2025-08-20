@@ -182,13 +182,13 @@ async fn prove_handler(
     // Create proof using the loaded pk and params
     let result = crate::pfsys::create_proof_circuit::<
         halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-        halo2curves::bn256::Fr,
+        GraphCircuit,
         halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
         halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
-        halo2_proofs::poly::kzg::strategy::SingleStrategy<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>,
-        halo2curves::bn256::G1Affine,
-        snark_verifier::system::halo2::transcript::evm::EvmTranscript<halo2curves::bn256::G1Affine, _, _, _>,
-        snark_verifier::system::halo2::transcript::evm::EvmTranscript<halo2curves::bn256::G1Affine, _, _, _>,
+        halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
+        _,
+        snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
+        snark_verifier::system::halo2::transcript::evm::EvmTranscript<_, _, _, _>,
     >(
         circuit,
         vec![public_inputs],
