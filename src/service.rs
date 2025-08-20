@@ -181,13 +181,13 @@ async fn prove_handler(
     // Create proof using the loaded pk and params
     let result = crate::pfsys::create_proof_circuit::<
         halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>,
-        halo2curves::bn256::Fr,
-        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<halo2curves::bn256::Bn256>,
-        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<halo2curves::bn256::Bn256>,
-        halo2_proofs::poly::kzg::strategy::SingleStrategy<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>,
-        halo2curves::bn256::G1Affine,
-        halo2_proofs::transcript::TranscriptWriterBuffer<Vec<u8>, halo2curves::bn256::G1Affine, halo2curves::bn256::Fr>,
-        halo2_proofs::transcript::TranscriptReadBuffer<&[u8], halo2curves::bn256::G1Affine, halo2curves::bn256::Fr>,
+        _,
+        halo2_proofs::poly::kzg::multiopen::ProverSHPLONK<_>,
+        halo2_proofs::poly::kzg::multiopen::VerifierSHPLONK<_>,
+        halo2_proofs::poly::kzg::strategy::SingleStrategy<_>,
+        _,
+        crate::pfsys::EvmTranscript<_, _, _, _>,
+        crate::pfsys::EvmTranscript<_, _, _, _>,
     >(
         circuit,
         vec![public_inputs],
