@@ -135,14 +135,11 @@ pub async fn start_service(
     let addr = format!("{}:{}", host, port).parse()?;
     info!("Server listening on {}", addr);
     
-    axum::Server::bind(&addr)
-        .serve(app.into_make_service())
-        .await?;
+    axum::serve(app.into_make_service(), addr).await?;
     
     Ok(())
 }
 
-#[axum::debug_handler]
 async fn prove_handler(
     State(state): State<ServiceState>,
     Json(request): Json<ProveRequest>,
@@ -250,7 +247,6 @@ async fn prove_handler(
     }
 }
 
-#[axum::debug_handler]
 async fn health_handler(
     State(state): State<ServiceState>,
 ) -> Result<Json<HealthResponse>, StatusCode> {
