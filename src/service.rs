@@ -41,24 +41,33 @@ static GLOBAL_STATE: OnceLock<Arc<Mutex<GlobalState>>> = OnceLock::new();
 /// Model configuration structure
 #[derive(Debug, Deserialize)]
 pub struct ModelConfig {
+    /// Name of the model
     pub name: String,
+    /// Path to the compiled circuit file
     pub circuit_path: String,
+    /// Path to the proving key file
     pub pk_path: String,
+    /// Path to the SRS (Structured Reference String) file
     pub srs_path: String,
 }
 
 /// Service configuration structure
 #[derive(Debug, Deserialize)]
 pub struct ServiceConfig {
+    /// List of model configurations
     pub models: Vec<ModelConfig>,
+    /// Service settings configuration
     pub service: ServiceSettings,
 }
 
 /// Service settings structure
 #[derive(Debug, Deserialize)]
 pub struct ServiceSettings {
+    /// Host address to bind the service to
     pub host: String,
+    /// Port number to bind the service to
     pub port: u16,
+    /// Maximum number of concurrent requests allowed
     pub max_concurrent: usize,
 }
 
