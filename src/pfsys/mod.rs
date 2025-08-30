@@ -606,7 +606,7 @@ where
 
     info!("proof started...");
     // not wasm32 unknown
-    let now = Instant::now();
+    // let now = Instant::now();
 
     create_proof::<Scheme, P, _, _, TW, _>(
         params,
@@ -632,7 +632,7 @@ where
 
     // sanity check that the generated proof is valid
     if check_mode == CheckMode::SAFE {
-        debug!("verifying generated proof");
+        // debug!("verifying generated proof");
         let verifier_params = params.verifier_params();
         verify_proof_circuit::<V, Scheme, Strategy, E, TR>(
             &checkable_pf,
@@ -642,12 +642,12 @@ where
             verifier_params.n(),
         )?;
     }
-    let elapsed = now.elapsed();
-    info!(
-        "proof took {}.{}",
-        elapsed.as_secs(),
-        elapsed.subsec_millis()
-    );
+    // let elapsed = now.elapsed();
+    // info!(
+    //     "proof took {}.{}",
+    //     elapsed.as_secs(),
+    //     elapsed.subsec_millis()
+    // );
 
     Ok(checkable_pf)
 }
