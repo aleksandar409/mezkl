@@ -476,24 +476,9 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
         Commands::Update { version } => update_ezkl_binary(&version).map(|e| e.to_string()),
         #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
         Commands::Serve {
-            compiled_circuit,
-            pk_path,
-            srs_path,
-            host,
-            port,
-            max_concurrent,
+            config_path,
         } => {
-            let circuit_path = compiled_circuit.unwrap_or(DEFAULT_COMPILED_CIRCUIT.into());
-            let pk_path = pk_path.unwrap_or(DEFAULT_PK.into());
-            
-            crate::service::start_service(
-                circuit_path,
-                pk_path,
-                srs_path,
-                host,
-                port,
-                max_concurrent,
-            )
+            crate::service::start_service(config_path)
             .await
             .map(|_| "Service started successfully".to_string())
             .map_err(|e| EZKLError::UncategorizedError(e.to_string()))
