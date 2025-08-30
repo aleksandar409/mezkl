@@ -307,7 +307,7 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
         }
         
         // Load the circuit
-        let circuit = match GraphCircuit::load(&circuit_path) {
+        let circuit = match GraphCircuit::load(circuit_path) {
             Ok(c) => c,
             Err(e) => {
                 warn!("Failed to load circuit for model {}: {}", model_config.name, e);
@@ -316,7 +316,7 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
         };
         
         // Load SRS parameters
-        let params = match load_srs_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(&srs_path) {
+        let params = match load_srs_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(srs_path) {
             Ok(p) => p,
             Err(e) => {
                 warn!("Failed to load SRS for model {}: {}", model_config.name, e);
@@ -326,7 +326,7 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
         
         // Load proving key
         let pk = match load_pk::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>, GraphCircuit>(
-            &pk_path,
+            pk_path,
             circuit.settings().clone(),
         ) {
             Ok(pk) => pk,
