@@ -281,19 +281,19 @@ macos-metal = ["halo2_proofs/macos"]
 ios-metal = ["halo2_proofs/ios"]
 
 [patch.'https://github.com/Nemanja0113/halo2b']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#3b7b114e0ed275110fb1c6bcf6a3bbde38076770", package = "halo2_proofs" }
 
 [patch.'https://github.com/Nemanja0113/halo2b#0654e92bdf725fd44d849bfef3643870a8c7d50b']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#3b7b114e0ed275110fb1c6bcf6a3bbde38076770", package = "halo2_proofs" }
 
 [patch.'https://github.com/zkonduit/halo2']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#3b7b114e0ed275110fb1c6bcf6a3bbde38076770", package = "halo2_proofs" }
 
 [patch.'https://github.com/zkonduit/halo2#0654e92bdf725fd44d849bfef3643870a8c7d50b']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#3b7b114e0ed275110fb1c6bcf6a3bbde38076770", package = "halo2_proofs" }
 
 [patch.'https://github.com/zkonduit/halo2#38abade26078496aa4d8738b967b0e7fa5d9505c']
-halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#8eb9d5ae955fe1db5433ff8ae00daa4a9106ca9d", package = "halo2_proofs" }
+halo2_proofs = { git = "https://github.com/Nemanja0113/halo2b#3b7b114e0ed275110fb1c6bcf6a3bbde38076770", package = "halo2_proofs" }
 
 
 
