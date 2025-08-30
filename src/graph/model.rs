@@ -1183,7 +1183,7 @@ impl Model {
         witnessed_outputs: &[ValTensor<Fp>],
         constants: &mut ConstantsMap<Fp>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
-        info!("model layout...");
+        // info!("model layout...");
 
         let start_time = instant::Instant::now();
 
@@ -1306,29 +1306,29 @@ impl Model {
         
         // If using cache, process nodes in cached order, otherwise in original order
         let node_iter: Box<dyn Iterator<Item = (usize, &NodeType)>> = if use_cache {
-            info!("using cached circuit structure");
+            // info!("using cached circuit structure");
             Box::new(self.circuit_cache.node_order.iter().map(|&idx| (idx, &self.graph.nodes[&idx])))
         } else {
-            info!("!!!not using cached circuit structure");
+            // info!("!!!not using cached circuit structure");
             Box::new(self.graph.nodes.iter().map(|(idx, node)| (*idx, node)))
         };
 
-        let for_start = instant::Instant::now();
+        // let for_start = instant::Instant::now();
         for (idx, node) in node_iter {
             let idx = idx; // Ensure idx is usize, not &usize
-            debug!("laying out {}: {}", idx, node.as_str(),);
+            // debug!("laying out {}: {}", idx, node.as_str(),);
             // Then number of columns in the circuits
             #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
             region.debug_report();
-            trace!("input indices: {:?}", node.inputs());
-            trace!("output scales: {:?}", node.out_scales());
-            trace!(
-                "input scales: {:?}",
-                node.inputs()
-                    .iter()
-                    .map(|(idx, outlet)| self.graph.nodes[idx].out_scales()[*outlet])
-                    .collect_vec()
-            );
+            // trace!("input indices: {:?}", node.inputs());
+            // trace!("output scales: {:?}", node.out_scales());
+            // trace!(
+            //     "input scales: {:?}",
+            //     node.inputs()
+            //         .iter()
+            //         .map(|(idx, outlet)| self.graph.nodes[idx].out_scales()[*outlet])
+            //         .collect_vec()
+            // );
 
             let mut values: Vec<ValTensor<Fp>> = if !node.is_input() {
                 node.inputs()
@@ -1341,19 +1341,19 @@ impl Model {
                 // we re-assign inputs, always from the 0 outlet
                 vec![results.get(&idx).ok_or(GraphError::MissingResults)?[0].clone()]
             };
-            trace!("output dims: {:?}", node.out_dims());
-            trace!(
-                "input dims {:?}",
-                values.iter().map(|v| v.dims()).collect_vec()
-            );
+            // trace!("output dims: {:?}", node.out_dims());
+            // trace!(
+            //     "input dims {:?}",
+            //     values.iter().map(|v| v.dims()).collect_vec()
+            // );
 
             let start = instant::Instant::now();
             match &node {
                 NodeType::Node(n) => {
                     // let node_start = instant::Instant::now();
                     let res = if node.is_constant() && node.num_uses() == 1 {
-                        info!("node {} is a constant with 1 use", n.idx);
-                        log::debug!("node {} is a constant with 1 use", n.idx);
+                        // info!("node {} is a constant with 1 use", n.idx);
+                        // log::debug!("node {} is a constant with 1 use", n.idx);
                         let mut node = n.clone();
                         let c = node
                             .opkind
@@ -1378,7 +1378,7 @@ impl Model {
                         // we get the max as for fused nodes this corresponds to the node output
                         results.insert(idx, vec![vt.clone()]);
                         //only use with mock prover
-                        debug!("------------ output node {:?}: {:?}", idx, vt.show());
+                        // debug!("------------ output node {:?}: {:?}", idx, vt.show());
                     }
                 }
                 NodeType::SubGraph {
@@ -1395,15 +1395,15 @@ impl Model {
                     let input_dims = values.iter().map(|inp| inp.dims());
                     let num_iter = number_of_iterations(&input_mappings, input_dims.collect());
 
-                    debug!(
-                        "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
-                        num_iter, inputs, model.graph.inputs, model.graph.outputs
-                    );
+                    // debug!(
+                    //     "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
+                    //     num_iter, inputs, model.graph.inputs, model.graph.outputs
+                    // );
 
                     let mut full_results: Vec<ValTensor<Fp>> = vec![];
 
                     for i in 0..num_iter {
-                        debug!(" -------------- subgraph iteration: {}", i);
+                        // debug!(" -------------- subgraph iteration: {}", i);
                         // replace the Stacked input with the current chunk iter
                         for ((mapping, inp), og_inp) in
                             input_mappings.iter().zip(&mut values).zip(&original_values)
@@ -1482,18 +1482,18 @@ impl Model {
                     }
 
                     //only use with mock prover
-                    trace!(
-                        "------------ output subgraph node {:?}: {:?}",
-                        idx,
-                        full_results.iter().map(|x| x.show()).collect_vec()
-                    );
+                    // trace!(
+                    //     "------------ output subgraph node {:?}: {:?}",
+                    //     idx,
+                    //     full_results.iter().map(|x| x.show()).collect_vec()
+                    // );
 
                     results.insert(idx, full_results);
                 }
             }
-            debug!("------------ layout of {} took {:?}", idx, start.elapsed());
+            // debug!("------------ layout of {} took {:?}", idx, start.elapsed());
         }
-        info!("layout of all nodes took {:?}", for_start.elapsed());
+        // info!("layout of all nodes took {:?}", for_start.elapsed());
 
         // we do this so we can support multiple passes of the same model and have deterministic results (Non-assigned inputs etc... etc...)
         results.extend(orig_inputs);
@@ -1502,14 +1502,14 @@ impl Model {
         if !self.circuit_cache.is_valid {
             self.circuit_cache.node_order = self.graph.nodes.keys().cloned().collect();
             self.circuit_cache.is_valid = true;
-            debug!("Circuit structure cached for future optimization");
+            // debug!("Circuit structure cached for future optimization");
         }
 
         let output_nodes = self.graph.outputs.iter();
-        debug!(
-            "model outputs are nodes: {:?}",
-            output_nodes.clone().collect_vec()
-        );
+        // debug!(
+        //     "model outputs are nodes: {:?}",
+        //     output_nodes.clone().collect_vec()
+        // );
         let outputs = output_nodes
             .map(|(idx, outlet)| {
                 Ok(results.get(idx).ok_or(GraphError::MissingResults)?[*outlet].clone())

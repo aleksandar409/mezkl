@@ -236,15 +236,15 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Table<F> {
             let input_path = cache_path.join("inputs");
             let output_path = cache_path.join("outputs");
             if cache_path.exists() {
-                log::info!("Loading lookup table from cache: {:?}", cache_path);
+                // log::info!("Loading lookup table from cache: {:?}", cache_path);
                 let (input_cache, output_cache) =
                     (Tensor::load(&input_path)?, Tensor::load(&output_path)?);
                 (input_cache, output_cache)
             } else {
-                log::info!(
-                    "Generating lookup table and saving to cache: {:?}",
-                    cache_path
-                );
+                // log::info!(
+                //     "Generating lookup table and saving to cache: {:?}",
+                //     cache_path
+                // );
 
                 // mkdir -p cache_path
                 std::fs::create_dir_all(&cache_path).map_err(|e| {
@@ -260,10 +260,10 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Table<F> {
                 (inputs, evals)
             }
         } else {
-            log::info!(
-                "Generating lookup table {} without cache",
-                self.nonlinearity.as_path()
-            );
+            // log::info!(
+            //     "Generating lookup table {} without cache",
+            //     self.nonlinearity.as_path()
+            // );
 
             gen_table()?
         };
@@ -420,7 +420,7 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> RangeCheck<F> {
             let cache_path = cache.join(self.as_path());
             let input_path = cache_path.join("inputs");
             if cache_path.exists() {
-                log::info!("Loading range check table from cache: {:?}", cache_path);
+                // log::info!("Loading range check table from cache: {:?}", cache_path);
                 Tensor::load(&input_path)?
             } else {
                 log::info!(
