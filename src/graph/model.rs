@@ -31,7 +31,7 @@ use halo2_proofs::{
 use halo2curves::ff::Field;
 use itertools::Itertools;
 use log::error;
-use log::{debug, info, trace};
+use log::{debug, /*info, */trace};
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -1347,7 +1347,7 @@ impl Model {
             //     values.iter().map(|v| v.dims()).collect_vec()
             // );
 
-            let start = instant::Instant::now();
+            // let start = instant::Instant::now();
             match &node {
                 NodeType::Node(n) => {
                     // let node_start = instant::Instant::now();
@@ -1395,10 +1395,10 @@ impl Model {
                     let input_dims = values.iter().map(|inp| inp.dims());
                     let num_iter = number_of_iterations(&input_mappings, input_dims.collect());
 
-                    // debug!(
-                    //     "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
-                    //     num_iter, inputs, model.graph.inputs, model.graph.outputs
-                    // );
+                    debug!(
+                        "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
+                        num_iter, inputs, model.graph.inputs, model.graph.outputs
+                    );
 
                     let mut full_results: Vec<ValTensor<Fp>> = vec![];
 
