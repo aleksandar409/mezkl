@@ -22,10 +22,11 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::Semaphore;
 use tower_http::cors::CorsLayer;
-use log::{info, error, debug};
+use log::{info, error, debug, warn};
 use dirs;
 use tokio::net::TcpListener;
 
@@ -37,15 +38,43 @@ pub const DEFAULT_PK: &str = "pk.key";
 /// Global state for the service
 static GLOBAL_STATE: OnceLock<Arc<Mutex<GlobalState>>> = OnceLock::new();
 
-/// Global state containing circuit and proving key
+/// Model configuration structure
+#[derive(Debug, Deserialize)]
+pub struct ModelConfig {
+    pub name: String,
+    pub circuit_path: String,
+    pub pk_path: String,
+    pub srs_path: String,
+}
+
+/// Service configuration structure
+#[derive(Debug, Deserialize)]
+pub struct ServiceConfig {
+    pub models: Vec<ModelConfig>,
+    pub service: ServiceSettings,
+}
+
+/// Service settings structure
+#[derive(Debug, Deserialize)]
+pub struct ServiceSettings {
+    pub host: String,
+    pub port: u16,
+    pub max_concurrent: usize,
+}
+
+/// Model data containing loaded circuit, PK, and params
+#[derive(Debug)]
+struct ModelData {
+    pub circuit: GraphCircuit,
+    pub pk: halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
+    pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
+}
+
+/// Global state containing multiple models
 #[derive(Debug)]
 struct GlobalState {
-    /// The compiled circuit
-    pub circuit: GraphCircuit,
-    /// The proving key
-    pub pk: halo2_proofs::plonk::ProvingKey<halo2curves::bn256::G1Affine>,
-    /// The SRS parameters
-    pub params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256>,
+    /// HashMap of model name to model data
+    pub models: HashMap<String, ModelData>,
 }
 
 /// Global service state shared across all requests
@@ -62,6 +91,8 @@ pub struct ServiceState {
 /// Request structure for proof generation
 #[derive(Debug, Deserialize)]
 pub struct ProveRequest {
+    /// Model type to use for proof generation
+    pub model_type: String,
     /// Path to the witness file
     pub witness_path: PathBuf,
     /// Path where the proof will be saved
@@ -98,6 +129,8 @@ pub struct HealthResponse {
     pub total_requests: u64,
     /// Number of currently active requests
     pub active_requests: usize,
+    /// Available models
+    pub available_models: Vec<String>,
 }
 
 /// Statistics tracking for the service
@@ -117,6 +150,23 @@ impl ServiceStats {
             total_requests: std::sync::atomic::AtomicU64::new(0),
         }
     }
+}
+
+/// Helper function to expand tilde in paths
+fn expand_tilde(path: &str) -> PathBuf {
+    if path.starts_with("~/") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(&path[2..]);
+        }
+    }
+    PathBuf::from(path)
+}
+
+/// Load configuration from file
+fn load_config(config_path: &PathBuf) -> Result<ServiceConfig, Box<dyn std::error::Error>> {
+    let config_content = std::fs::read_to_string(config_path)?;
+    let config: ServiceConfig = serde_json::from_str(&config_content)?;
+    Ok(config)
 }
 
 /// Modified prove function that uses pre-loaded PK and params (optimized for service)
@@ -213,60 +263,96 @@ fn prove_with_preloaded_pk(
     Ok(snark)
 }
 
-/// Starts the HTTP service for proof generation
+/// Starts the HTTP service for proof generation with multiple models
 ///
 /// # Arguments
-/// * `compiled_circuit_path` - Path to the compiled circuit file
-/// * `pk_path` - Path to the proving key file
-/// * `srs_path` - Optional path to the SRS file
-/// * `host` - Host address to bind to
-/// * `port` - Port number to bind to
-/// * `max_concurrent` - Maximum number of concurrent requests
+/// * `config_path` - Path to the configuration file
 ///
 /// # Returns
 /// Returns a Result indicating success or failure
-pub async fn start_service(
-    compiled_circuit_path: PathBuf,
-    pk_path: PathBuf,
-    srs_path: Option<PathBuf>,
-    host: String,
-    port: u16,
-    max_concurrent: usize,
-) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+    // Load configuration
+    info!("Loading configuration from {:?}", config_path);
+    let config = load_config(&config_path)?;
+    
+    let host = config.service.host.clone();
+    let port = config.service.port;
+    let max_concurrent = config.service.max_concurrent;
+    
     info!("Starting ezkl service on {}:{}", host, port);
     
-    // Load the circuit
-    info!("Loading compiled circuit from {:?}", compiled_circuit_path);
-    let circuit = GraphCircuit::load(compiled_circuit_path)?;
+    // Load all models
+    let mut models = HashMap::new();
     
-    // Load SRS parameters
-    let params = if let Some(srs_path) = srs_path {
-        load_srs_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(srs_path)?
-    } else {
-        // Use default SRS path
-        let default_srs_path = dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".ezkl")
-            .join("srs")
-            .join("kzg17.srs");
-        load_srs_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(default_srs_path)?
-    };
+    for model_config in &config.models {
+        info!("Loading model: {}", model_config.name);
+        
+        // Expand tilde in paths
+        let circuit_path = expand_tilde(&model_config.circuit_path);
+        let pk_path = expand_tilde(&model_config.pk_path);
+        let srs_path = expand_tilde(&model_config.srs_path);
+        
+        // Check if files exist
+        if !circuit_path.exists() {
+            warn!("Circuit file not found for model {}: {:?}", model_config.name, circuit_path);
+            continue;
+        }
+        if !pk_path.exists() {
+            warn!("PK file not found for model {}: {:?}", model_config.name, pk_path);
+            continue;
+        }
+        if !srs_path.exists() {
+            warn!("SRS file not found for model {}: {:?}", model_config.name, srs_path);
+            continue;
+        }
+        
+        // Load the circuit
+        let circuit = match GraphCircuit::load(&circuit_path) {
+            Ok(c) => c,
+            Err(e) => {
+                warn!("Failed to load circuit for model {}: {}", model_config.name, e);
+                continue;
+            }
+        };
+        
+        // Load SRS parameters
+        let params = match load_srs_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(&srs_path) {
+            Ok(p) => p,
+            Err(e) => {
+                warn!("Failed to load SRS for model {}: {}", model_config.name, e);
+                continue;
+            }
+        };
+        
+        // Load proving key
+        let pk = match load_pk::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>, GraphCircuit>(
+            &pk_path,
+            circuit.settings().clone(),
+        ) {
+            Ok(pk) => pk,
+            Err(e) => {
+                warn!("Failed to load PK for model {}: {}", model_config.name, e);
+                continue;
+            }
+        };
+        
+        models.insert(model_config.name.clone(), ModelData {
+            circuit,
+            pk,
+            params,
+        });
+        
+        info!("Model {} loaded successfully!", model_config.name);
+    }
     
-    // Load proving key (this will be cached in memory)
-    info!("Loading proving key from {:?}", pk_path);
-    let pk = load_pk::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>, GraphCircuit>(
-        pk_path,
-        circuit.settings().clone(),
-    )?;
+    if models.is_empty() {
+        return Err("No models were successfully loaded".into());
+    }
     
-    info!("Proving key loaded successfully! Service ready to accept requests.");
+    info!("Successfully loaded {} models: {:?}", models.len(), models.keys().collect::<Vec<_>>());
     
     // Initialize global state
-    let global_state = Arc::new(Mutex::new(GlobalState {
-        circuit,
-        pk,
-        params,
-    }));
+    let global_state = Arc::new(Mutex::new(GlobalState { models }));
     GLOBAL_STATE.set(global_state).expect("Failed to set global state");
     
     // Create service state
@@ -311,7 +397,7 @@ async fn prove_handler(
         stats.total_requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
     
-    debug!("Processing prove request: {:?}", request);
+    debug!("Processing prove request for model: {}", request.model_type);
     
     // Parse options
     let check_mode = match request.check_mode.as_deref() {
@@ -330,12 +416,21 @@ async fn prove_handler(
     let global_state = GLOBAL_STATE.get().expect("Global state not initialized");
     let global_guard = global_state.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock global state".to_string()))?;
     
-    // Use the optimized prove function with pre-loaded PK and params
+    // Get the specific model data
+    let model_data = global_guard.models.get(&request.model_type);
+    if model_data.is_none() {
+        let available_models: Vec<_> = global_guard.models.keys().collect();
+        warn!("Model '{}' not found. Available models: {:?}", request.model_type, available_models);
+        return Err((StatusCode::BAD_REQUEST, format!("Model '{}' not found. Available models: {:?}", request.model_type, available_models)));
+    }
+    let model_data = model_data.unwrap();
+    
+    // Use the correct model data for proof generation
     let result = prove_with_preloaded_pk(
         request.witness_path.clone(),
-        global_guard.circuit.clone(),
-        &global_guard.pk,
-        &global_guard.params,
+        model_data.circuit.clone(),
+        &model_data.pk,
+        &model_data.params,
         Some(request.proof_path.clone()),
         proof_type,
         check_mode,
@@ -344,22 +439,22 @@ async fn prove_handler(
     match result {
         Ok(_) => {
             let elapsed = start_time.elapsed().as_millis() as u64;
-            info!("Proof generated successfully in {}ms", elapsed);
+            info!("Proof generated successfully for model {} in {}ms", request.model_type, elapsed);
             
             Ok(Json(ProveResponse {
                 success: true,
-                message: "Proof generated successfully".to_string(),
+                message: format!("Proof generated successfully for model {}", request.model_type),
                 proof_path: Some(request.proof_path.to_string_lossy().to_string()),
                 elapsed_ms: elapsed,
             }))
         }
         Err(e) => {
             let elapsed = start_time.elapsed().as_millis() as u64;
-            error!("Proof generation failed: {} (took {}ms)", e, elapsed);
+            error!("Proof generation failed for model {}: {} (took {}ms)", request.model_type, e, elapsed);
             
             Ok(Json(ProveResponse {
                 success: false,
-                message: format!("Proof generation failed: {}", e),
+                message: format!("Proof generation failed for model {}: {}", request.model_type, e),
                 proof_path: None,
                 elapsed_ms: elapsed,
             }))
@@ -380,10 +475,22 @@ async fn health_handler(
     };
     let active_requests = state.semaphore.available_permits();
     
+    // Get available models
+    let available_models = if let Some(global_state) = GLOBAL_STATE.get() {
+        if let Ok(guard) = global_state.lock() {
+            guard.models.keys().cloned().collect()
+        } else {
+            vec![]
+        }
+    } else {
+        vec![]
+    };
+    
     Ok(Json(HealthResponse {
         status: "healthy".to_string(),
         uptime_seconds: uptime,
         total_requests,
         active_requests: state.max_concurrent - active_requests,
+        available_models,
     }))
 }
