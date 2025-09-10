@@ -272,6 +272,7 @@ ezkl = [
     "dep:tower-http",
     "dep:dirs",
 ]
+eth = ["dep:alloy", "dep:foundry-compilers", "dep:ethabi"]
 parallel-poly-read = [
     "halo2_proofs/circuit-params",
     "halo2_proofs/parallel-poly-read",
