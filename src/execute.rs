@@ -741,7 +741,9 @@ pub(crate) async fn gen_witness(
 ) -> Result<GraphWitness, EZKLError> {
     // these aren't real values so the sanity checks are mostly meaningless
 
+    info!("Generating witness...");
     let mut circuit = GraphCircuit::load(compiled_circuit_path)?;
+    info!("Loaded circuit with settings: {}", circuit.settings().version);
     let data = GraphData::from_str(&data)?;
     let settings = circuit.settings().clone();
 
