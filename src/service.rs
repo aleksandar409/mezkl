@@ -29,10 +29,6 @@ use tower_http::cors::CorsLayer;
 use log::{info, error, debug, warn};
 use dirs;
 use tokio::net::TcpListener;
-#[cfg(feature = "gpu-accelerated")]
-use icicle_runtime::{stream::IcicleStream, warmup};
-#[cfg(feature = "gpu-accelerated")]
-use halo2_proofs::icicle::try_load_and_set_backend_device;
 
 /// Default path for the compiled circuit
 pub const DEFAULT_COMPILED_CIRCUIT: &str = "compiled_circuit.json";
@@ -375,9 +371,6 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
         stats: Arc::new(Mutex::new(ServiceStats::new())),
     };
 
-    #[cfg(feature = "gpu-accelerated")]
-    set_device();
-    
     // Create router
     let app = Router::new()
         .route("/prove", post(prove_handler))
@@ -393,22 +386,6 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
     serve(listener, app).await?;
     
     Ok(())
-}
-
-/// Set the device used for computation.
-#[cfg(feature = "gpu-accelerated")]
-pub fn set_device() {
-    if std::env::var("ICICLE_BACKEND_INSTALL_DIR").is_ok() {
-        info!("Running with ICICLE GPU");
-        try_load_and_set_backend_device("CUDA");
-        match warmup(&IcicleStream::default()) {
-            Ok(_) => info!("GPU warmed :)"),
-            Err(e) => log::error!("GPU warmup failed: {:?}", e),
-        }
-    } else {
-        info!("Running with CPU: 'ICICLE_BACKEND_INSTALL_DIR' not set");
-        try_load_and_set_backend_device("CPU");
-    }
 }
 
 
