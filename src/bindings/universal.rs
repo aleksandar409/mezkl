@@ -32,7 +32,7 @@ use crate::{
 };
 
 use crate::graph::{GraphCircuit, GraphWitness};
-use halo2_solidity_verifier::encode_calldata;
+// use halo2_solidity_verifier::encode_calldata;
 use halo2curves::{
     bn256::{Bn256, Fr, G1Affine},
     ff::{FromUniformBytes, PrimeField},
@@ -81,13 +81,15 @@ pub(crate) fn encode_verifier_calldata(
 
     let flattened_instances = snark.instances.into_iter().flatten();
 
-    let encoded = encode_calldata(
-        vk_address,
-        &snark.proof,
-        &flattened_instances.collect::<Vec<_>>(),
-    );
+    // remove solidity_verifier for now //0912
+    // let encoded = encode_calldata(
+    //     vk_address,
+    //     &snark.proof,
+    //     &flattened_instances.collect::<Vec<_>>(),
+    // );
 
-    Ok(encoded)
+    // Ok(encoded)
+    Ok(vec![])
 }
 
 /// Generate witness from compiled circuit and input json

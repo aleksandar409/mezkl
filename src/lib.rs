@@ -8,7 +8,6 @@
     path_statements,
     patterns_in_fns_without_body,
     unconditional_recursion,
-    unused,
     unused_allocation,
     unused_comparisons,
     unused_parens,

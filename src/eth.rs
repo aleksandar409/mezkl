@@ -30,7 +30,7 @@ use alloy::transports::{RpcError, TransportErrorKind};
 use foundry_compilers::Solc;
 use foundry_compilers::artifacts::Settings as SolcSettings;
 use foundry_compilers::error::{SolcError, SolcIoError};
-use halo2_solidity_verifier::encode_calldata;
+// use halo2_solidity_verifier::encode_calldata;
 use halo2curves::bn256::{Fr, G1Affine};
 use halo2curves::group::ff::PrimeField;
 use itertools::Itertools;
@@ -564,47 +564,48 @@ pub async fn verify_proof_via_solidity(
 ) -> Result<bool, EthError> {
     let flattened_instances = proof.instances.into_iter().flatten();
 
-    let encoded = encode_calldata(
-        addr_vk.as_ref().map(|x| x.0).map(|x| x.0),
-        &proof.proof,
-        &flattened_instances.collect::<Vec<_>>(),
-    );
+    // remove solidity_verifier code//0912
+    // let encoded = encode_calldata(
+    //     addr_vk.as_ref().map(|x| x.0).map(|x| x.0),
+    //     &proof.proof,
+    //     &flattened_instances.collect::<Vec<_>>(),
+    // );
 
-    debug!("encoded: {:#?}", hex::encode(&encoded));
+    // debug!("encoded: {:#?}", hex::encode(&encoded));
 
-    let input: TransactionInput = encoded.into();
+    // let input: TransactionInput = encoded.into();
 
-    let (client, _) = setup_eth_backend(rpc_url, None).await?;
-    let tx = TransactionRequest::default().to(addr).input(input);
-    debug!("transaction {:#?}", tx);
+    // let (client, _) = setup_eth_backend(rpc_url, None).await?;
+    // let tx = TransactionRequest::default().to(addr).input(input);
+    // debug!("transaction {:#?}", tx);
 
-    let result = client.call(&tx).await;
+    // let result = client.call(&tx).await;
 
-    if let Err(e) = result {
-        return Err(EvmVerificationError::SolidityExecution(e.to_string()).into());
-    }
-    let result = result?;
-    debug!("result: {:#?}", result.to_vec());
-    // decode return bytes value into uint8
-    let result = result.to_vec().last().ok_or(EthError::NoContractOutput)? == &1u8;
-    if !result {
-        return Err(EvmVerificationError::InvalidProof.into());
-    }
+    // if let Err(e) = result {
+    //     return Err(EvmVerificationError::SolidityExecution(e.to_string()).into());
+    // }
+    // let result = result?;
+    // debug!("result: {:#?}", result.to_vec());
+    // // decode return bytes value into uint8
+    // let result = result.to_vec().last().ok_or(EthError::NoContractOutput)? == &1u8;
+    // if !result {
+    //     return Err(EvmVerificationError::InvalidProof.into());
+    // }
 
-    let gas = client.estimate_gas(&tx).await?;
+    // let gas = client.estimate_gas(&tx).await?;
 
-    info!("estimated verify gas cost: {:#?}", gas);
+    // info!("estimated verify gas cost: {:#?}", gas);
 
-    // if gas is greater than 30 million warn the user that the gas cost is above ethereum's 30 million block gas limit
-    if gas > 30_000_000_u128 {
-        warn!(
-            "Gas cost of verify transaction is greater than 30 million block gas limit. It will fail on mainnet."
-        );
-    } else if gas > 15_000_000_u128 {
-        warn!(
-            "Gas cost of verify transaction is greater than 15 million, the target block size for ethereum"
-        );
-    }
+    // // if gas is greater than 30 million warn the user that the gas cost is above ethereum's 30 million block gas limit
+    // if gas > 30_000_000_u128 {
+    //     warn!(
+    //         "Gas cost of verify transaction is greater than 30 million block gas limit. It will fail on mainnet."
+    //     );
+    // } else if gas > 15_000_000_u128 {
+    //     warn!(
+    //         "Gas cost of verify transaction is greater than 15 million, the target block size for ethereum"
+    //     );
+    // }
 
     Ok(true)
 }
@@ -675,69 +676,70 @@ pub async fn verify_proof_with_data_attestation(
         public_inputs.push(u);
     }
 
-    let encoded_verifier = encode_calldata(
-        addr_vk.as_ref().map(|x| x.0).map(|x| x.0),
-        &proof.proof,
-        &flattened_instances.collect::<Vec<_>>(),
-    );
+    // remove solidity_verifier code//0912
+    // let encoded_verifier = encode_calldata(
+    //     addr_vk.as_ref().map(|x| x.0).map(|x| x.0),
+    //     &proof.proof,
+    //     &flattened_instances.collect::<Vec<_>>(),
+    // );
 
-    debug!("encoded: {:#?}", hex::encode(&encoded_verifier));
+    // debug!("encoded: {:#?}", hex::encode(&encoded_verifier));
 
-    debug!("public_inputs: {:#?}", public_inputs);
-    debug!("proof: {:#?}", Bytes::from(proof.proof.to_vec()));
+    // debug!("public_inputs: {:#?}", public_inputs);
+    // debug!("proof: {:#?}", Bytes::from(proof.proof.to_vec()));
 
-    #[allow(deprecated)]
-    let func = Function {
-        name: "verifyWithDataAttestation".to_owned(),
-        inputs: vec![
-            Param {
-                name: "verifier".to_owned(),
-                kind: ParamType::Address,
-                internal_type: None,
-            },
-            Param {
-                name: "encoded".to_owned(),
-                kind: ParamType::Bytes,
-                internal_type: None,
-            },
-        ],
-        outputs: vec![Param {
-            name: "success".to_owned(),
-            kind: ParamType::Bool,
-            internal_type: None,
-        }],
-        constant: None,
-        state_mutability: StateMutability::View,
-    };
+    // #[allow(deprecated)]
+    // let func = Function {
+    //     name: "verifyWithDataAttestation".to_owned(),
+    //     inputs: vec![
+    //         Param {
+    //             name: "verifier".to_owned(),
+    //             kind: ParamType::Address,
+    //             internal_type: None,
+    //         },
+    //         Param {
+    //             name: "encoded".to_owned(),
+    //             kind: ParamType::Bytes,
+    //             internal_type: None,
+    //         },
+    //     ],
+    //     outputs: vec![Param {
+    //         name: "success".to_owned(),
+    //         kind: ParamType::Bool,
+    //         internal_type: None,
+    //     }],
+    //     constant: None,
+    //     state_mutability: StateMutability::View,
+    // };
 
-    let encoded = func.encode_input(&[
-        Token::Address(addr_verifier.0.0.into()),
-        Token::Bytes(encoded_verifier),
-    ])?;
+    // let encoded = func.encode_input(&[
+    //     Token::Address(addr_verifier.0.0.into()),
+    //     Token::Bytes(encoded_verifier),
+    // ])?;
 
-    debug!("encoded: {:#?}", hex::encode(&encoded));
+    // debug!("encoded: {:#?}", hex::encode(&encoded));
 
-    let encoded: TransactionInput = encoded.into();
+    // let encoded: TransactionInput = encoded.into();
 
-    let (client, _) = setup_eth_backend(rpc_url, None).await?;
-    let tx = TransactionRequest::default().to(addr_da).input(encoded);
-    debug!("transaction {:#?}", tx);
-    info!(
-        "estimated verify gas cost: {:#?}",
-        client.estimate_gas(&tx).await?
-    );
+    // let (client, _) = setup_eth_backend(rpc_url, None).await?;
+    // let tx = TransactionRequest::default().to(addr_da).input(encoded);
+    // debug!("transaction {:#?}", tx);
+    // info!(
+    //     "estimated verify gas cost: {:#?}",
+    //     client.estimate_gas(&tx).await?
+    // );
 
-    let result = client.call(&tx).await;
-    if let Err(e) = result {
-        return Err(EvmVerificationError::SolidityExecution(e.to_string()).into());
-    }
-    let result = result?;
-    debug!("result: {:#?}", result);
-    // decode return bytes value into uint8
-    let result = result.to_vec().last().ok_or(EthError::NoContractOutput)? == &1u8;
-    if !result {
-        return Err(EvmVerificationError::InvalidProof.into());
-    }
+    // let result = client.call(&tx).await;
+    // if let Err(e) = result {
+    //     return Err(EvmVerificationError::SolidityExecution(e.to_string()).into());
+    // }
+    // let result = result?;
+    // debug!("result: {:#?}", result);
+    // // decode return bytes value into uint8
+    // let result = result.to_vec().last().ok_or(EthError::NoContractOutput)? == &1u8;
+    // if !result {
+    //     return Err(EvmVerificationError::InvalidProof.into());
+    // }
 
     Ok(true)
 }

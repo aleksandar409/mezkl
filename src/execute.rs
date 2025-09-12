@@ -40,7 +40,7 @@ use halo2_proofs::poly::kzg::{
     commitment::ParamsKZG, strategy::SingleStrategy as KZGSingleStrategy,
 };
 use halo2_proofs::transcript::{EncodedChallenge, TranscriptReadBuffer};
-use halo2_solidity_verifier;
+// use halo2_solidity_verifier;
 use halo2curves::bn256::{Bn256, Fr, G1Affine};
 use halo2curves::ff::{FromUniformBytes, WithSmallOrderMulGroup};
 use halo2curves::serde::SerdeObject;
@@ -1503,24 +1503,25 @@ pub(crate) async fn create_evm_verifier(
     let vk = load_vk::<KZGCommitmentScheme<Bn256>, GraphCircuit>(vk_path, settings)?;
     trace!("params computed");
 
-    let generator = halo2_solidity_verifier::SolidityGenerator::new(
-        &params,
-        &vk,
-        halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
-        num_instance,
-    );
-    let (verifier_solidity, name) = if reusable {
-        (generator.render_separately()?.0, "Halo2VerifierReusable") // ignore the rendered vk artifact for now and generate it in create_evm_vka
-    } else {
-        (generator.render()?, "Halo2Verifier")
-    };
+    // remove solidity_verifier for now //0912
+    // let generator = halo2_solidity_verifier::SolidityGenerator::new(
+    //     &params,
+    //     &vk,
+    //     halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
+    //     num_instance,
+    // );
+    // let (verifier_solidity, name) = if reusable {
+    //     (generator.render_separately()?.0, "Halo2VerifierReusable") // ignore the rendered vk artifact for now and generate it in create_evm_vka
+    // } else {
+    //     (generator.render()?, "Halo2Verifier")
+    // };
 
-    File::create(sol_code_path.clone())?.write_all(verifier_solidity.as_bytes())?;
+    // File::create(sol_code_path.clone())?.write_all(verifier_solidity.as_bytes())?;
 
-    // fetch abi of the contract
-    let (abi, _, _) = get_contract_artifacts(sol_code_path, name, 0).await?;
-    // save abi to file
-    serde_json::to_writer(std::fs::File::create(abi_path)?, &abi)?;
+    // // fetch abi of the contract
+    // let (abi, _, _) = get_contract_artifacts(sol_code_path, name, 0).await?;
+    // // save abi to file
+    // serde_json::to_writer(std::fs::File::create(abi_path)?, &abi)?;
 
     Ok(String::new())
 }
@@ -1546,21 +1547,22 @@ pub(crate) async fn create_evm_vka(
     let vk = load_vk::<KZGCommitmentScheme<Bn256>, GraphCircuit>(vk_path, settings)?;
     trace!("params computed");
 
-    let generator = halo2_solidity_verifier::SolidityGenerator::new(
-        &params,
-        &vk,
-        halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
-        num_instance,
-    );
+    // remove solidity_verifier for now //0912
+    // let generator = halo2_solidity_verifier::SolidityGenerator::new(
+    //     &params,
+    //     &vk,
+    //     halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
+    //     num_instance,
+    // );
 
-    let vk_solidity = generator.render_separately()?.1;
+    // let vk_solidity = generator.render_separately()?.1;
 
-    File::create(sol_code_path.clone())?.write_all(vk_solidity.as_bytes())?;
+    // File::create(sol_code_path.clone())?.write_all(vk_solidity.as_bytes())?;
 
-    // fetch abi of the contract
-    let (abi, _, _) = get_contract_artifacts(sol_code_path, "Halo2VerifyingArtifact", 0).await?;
-    // save abi to file
-    serde_json::to_writer(std::fs::File::create(abi_path)?, &abi)?;
+    // // fetch abi of the contract
+    // let (abi, _, _) = get_contract_artifacts(sol_code_path, "Halo2VerifyingArtifact", 0).await?;
+    // // save abi to file
+    // serde_json::to_writer(std::fs::File::create(abi_path)?, &abi)?;
 
     Ok(String::new())
 }
@@ -1706,20 +1708,22 @@ pub(crate) fn encode_evm_calldata(
 
     let flattened_instances = snark.instances.into_iter().flatten();
 
-    let encoded = halo2_solidity_verifier::encode_calldata(
-        addr_vk
-            .as_ref()
-            .map(|x| alloy::primitives::Address::from(*x).0)
-            .map(|x| x.0),
-        &snark.proof,
-        &flattened_instances.collect::<Vec<_>>(),
-    );
+    // remove solidity_verifier for now //0912
+    // let encoded = halo2_solidity_verifier::encode_calldata(
+    //     addr_vk
+    //         .as_ref()
+    //         .map(|x| alloy::primitives::Address::from(*x).0)
+    //         .map(|x| x.0),
+    //     &snark.proof,
+    //     &flattened_instances.collect::<Vec<_>>(),
+    // );
 
-    log::debug!("Encoded calldata: {:?}", encoded);
+    // log::debug!("Encoded calldata: {:?}", encoded);
 
-    File::create(calldata_path)?.write_all(encoded.as_slice())?;
+    // File::create(calldata_path)?.write_all(encoded.as_slice())?;
 
-    Ok(encoded)
+    // Ok(encoded)
+    Ok(vec![])
 }
 
 pub(crate) async fn verify_evm(
@@ -1791,33 +1795,34 @@ pub(crate) async fn create_evm_aggregate_verifier(
 
     let agg_vk = load_vk::<KZGCommitmentScheme<Bn256>, AggregationCircuit>(vk_path, ())?;
 
-    let mut generator = halo2_solidity_verifier::SolidityGenerator::new(
-        &params,
-        &agg_vk,
-        halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
-        num_instance,
-    );
+    // remove solidity_verifier for now //0912
+    // let mut generator = halo2_solidity_verifier::SolidityGenerator::new(
+    //     &params,
+    //     &agg_vk,
+    //     halo2_solidity_verifier::BatchOpenScheme::Bdfg21,
+    //     num_instance,
+    // );
 
-    let acc_encoding = halo2_solidity_verifier::AccumulatorEncoding::new(
-        0,
-        AggregationCircuit::num_limbs(),
-        AggregationCircuit::num_bits(),
-    );
+    // let acc_encoding = halo2_solidity_verifier::AccumulatorEncoding::new(
+    //     0,
+    //     AggregationCircuit::num_limbs(),
+    //     AggregationCircuit::num_bits(),
+    // );
 
-    generator = generator.set_acc_encoding(Some(acc_encoding));
+    // generator = generator.set_acc_encoding(Some(acc_encoding));
 
-    let verifier_solidity = if reusable {
-        generator.render_separately()?.0 // ignore the rendered vk artifact for now and generate it in create_evm_vka
-    } else {
-        generator.render()?
-    };
+    // let verifier_solidity = if reusable {
+    //     generator.render_separately()?.0 // ignore the rendered vk artifact for now and generate it in create_evm_vka
+    // } else {
+    //     generator.render()?
+    // };
 
-    File::create(sol_code_path.clone())?.write_all(verifier_solidity.as_bytes())?;
+    // File::create(sol_code_path.clone())?.write_all(verifier_solidity.as_bytes())?;
 
-    // fetch abi of the contract
-    let (abi, _, _) = get_contract_artifacts(sol_code_path, "Halo2Verifier", 0).await?;
-    // save abi to file
-    serde_json::to_writer(std::fs::File::create(abi_path)?, &abi)?;
+    // // fetch abi of the contract
+    // let (abi, _, _) = get_contract_artifacts(sol_code_path, "Halo2Verifier", 0).await?;
+    // // save abi to file
+    // serde_json::to_writer(std::fs::File::create(abi_path)?, &abi)?;
 
     Ok(String::new())
 }
