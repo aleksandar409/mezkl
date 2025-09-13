@@ -121,10 +121,22 @@ lazy_static::lazy_static! {
 
 /// Run an ezkl command with given args
 pub async fn run(command: Commands) -> Result<String, EZKLError> {
-    #[cfg(feature = "gpu-accelerated")]
-    set_device();
     // set working dir
     std::env::set_current_dir(WORKING_DIR.as_path())?;
+    
+    // Set GPU device for all commands (service handles its own GPU setup)
+    #[cfg(feature = "gpu-accelerated")]
+    {
+        match &command {
+            Commands::Serve { .. } => {
+                // Service will set GPU device during initialization
+                info!("Skipping GPU device setup for service command - will be set during service initialization");
+            }
+            _ => {
+                set_device();
+            }
+        }
+    }
 
     match command {
         #[cfg(feature = "empty-cmd")]
@@ -1958,11 +1970,27 @@ pub(crate) fn prove(
             let pk =
                 load_pk::<KZGCommitmentScheme<Bn256>, GraphCircuit>(pk_path, circuit.params())?;
 
+            info!("[CLI PROVE] Loading SRS: srs_path={:?}, logrows={}, commitment=KZG, strategy={:?}, transcript={:?}", srs_path, logrows, strategy, transcript);
             let params = load_params_prover::<KZGCommitmentScheme<Bn256>>(
                 srs_path,
                 logrows,
                 Commitments::KZG,
             )?;
+            info!("[CLI PROVE] SRS loaded successfully: k={}, n={}", params.k(), params.n());
+            info!("[CLI PROVE] PK vk: num_instance_columns={}", pk.get_vk().cs().num_instance_columns());
+            
+            // Log detailed circuit parameters
+            let circuit_settings = circuit.settings();
+            info!("[CLI PROVE] Circuit settings: logrows={}, commitment={:?}", 
+                  circuit_settings.run_args.logrows, circuit_settings.run_args.commitment);
+            info!("[CLI PROVE] Circuit input_visibility: {:?}", circuit_settings.run_args.input_visibility);
+            info!("[CLI PROVE] Circuit output_visibility: {:?}", circuit_settings.run_args.output_visibility);
+            info!("[CLI PROVE] Circuit param_visibility: {:?}", circuit_settings.run_args.param_visibility);
+            info!("[CLI PROVE] Circuit available_col_size: {}", circuit_settings.available_col_size());
+            info!("[CLI PROVE] Circuit module_requires_fixed: {}", circuit_settings.module_requires_fixed());
+            info!("[CLI PROVE] Circuit requires_dynamic_lookup: {}", circuit_settings.requires_dynamic_lookup());
+            info!("[CLI PROVE] Circuit requires_shuffle: {}", circuit_settings.requires_shuffle());
+            info!("[CLI PROVE] Circuit module_requires_polycommit: {}", circuit_settings.module_requires_polycommit());
             match strategy {
                 StrategyType::Single => create_proof_circuit::<
                     KZGCommitmentScheme<Bn256>,
@@ -2611,10 +2639,13 @@ pub(crate) fn load_params_prover<Scheme: CommitmentScheme>(
     commitment: Commitments,
 ) -> Result<Scheme::ParamsProver, EZKLError> {
     let srs_path = get_srs_path(logrows, srs_path, commitment);
+    info!("[SRS] Resolved SRS path: {:?} (logrows={}, commitment={:?})", srs_path, logrows, commitment);
     let mut params = load_srs_prover::<Scheme>(srs_path)?;
+    info!("[SRS] Loaded SRS: k={}, n={}", params.k(), params.n());
     if logrows < params.k() {
-        info!("downsizing params to {} logrows", logrows);
+        info!("[SRS] Downsizing params from k={} to logrows={}", params.k(), logrows);
         params.downsize(logrows);
+        info!("[SRS] After downsizing: k={}, n={}", params.k(), params.n());
     }
     Ok(params)
 }

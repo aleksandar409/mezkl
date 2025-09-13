@@ -1,5 +1,4 @@
 use crate::pfsys::{load_pk, TranscriptType, ProofType, StrategyType, create_proof_circuit, ProofSplitCommit};
-use crate::pfsys::srs::load_srs_prover;
 use crate::pfsys::evm::aggregation_kzg::PoseidonTranscript;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
@@ -9,6 +8,7 @@ use halo2curves::bn256::{Bn256, Fr, G1Affine};
 use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
 use halo2_proofs::poly::kzg::multiopen::{ProverSHPLONK, VerifierSHPLONK};
 use halo2_proofs::poly::kzg::strategy::{SingleStrategy as KZGSingleStrategy, AccumulatorStrategy as KZGAccumulatorStrategy};
+use halo2_proofs::poly::commitment::Params;
 use snark_verifier::system::halo2::{compile, Config};
 use snark_verifier::system::halo2::transcript::evm::EvmTranscript;
 use snark_verifier::loader::native::NativeLoader;
@@ -203,6 +203,23 @@ fn prove_with_preloaded_pk(
 
     let commitment = circuit_settings.run_args.commitment.into();
     
+    info!("[SERVICE PROVE] Starting proof generation: logrows={}, commitment={:?}, strategy={:?}, transcript={:?}", 
+          circuit_settings.run_args.logrows, commitment, strategy, transcript);
+    info!("[SERVICE PROVE] SRS params: k={}, n={}", params.k(), params.n());
+    info!("[SERVICE PROVE] PK vk: num_instance_columns={}", pk.get_vk().cs().num_instance_columns());
+    
+    // Log detailed circuit parameters
+    info!("[SERVICE PROVE] Circuit settings: logrows={}, commitment={:?}", 
+          circuit_settings.run_args.logrows, circuit_settings.run_args.commitment);
+    info!("[SERVICE PROVE] Circuit input_visibility: {:?}", circuit_settings.run_args.input_visibility);
+    info!("[SERVICE PROVE] Circuit output_visibility: {:?}", circuit_settings.run_args.output_visibility);
+    info!("[SERVICE PROVE] Circuit param_visibility: {:?}", circuit_settings.run_args.param_visibility);
+    info!("[SERVICE PROVE] Circuit available_col_size: {}", circuit_settings.available_col_size());
+    info!("[SERVICE PROVE] Circuit module_requires_fixed: {}", circuit_settings.module_requires_fixed());
+    info!("[SERVICE PROVE] Circuit requires_dynamic_lookup: {}", circuit_settings.requires_dynamic_lookup());
+    info!("[SERVICE PROVE] Circuit requires_shuffle: {}", circuit_settings.requires_shuffle());
+    info!("[SERVICE PROVE] Circuit module_requires_polycommit: {}", circuit_settings.module_requires_polycommit());
+    
     // creates and verifies the proof using pre-loaded PK and params
     let mut snark = match commitment {
         Commitments::KZG => {
@@ -290,7 +307,14 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
     
     info!("Starting ezkl service on {}:{}", host, port);
     
-    // Load all models
+    // Set GPU device FIRST to ensure proper context initialization
+    #[cfg(feature = "gpu-accelerated")]
+    {
+        info!("Setting GPU device for service initialization...");
+        crate::execute::set_device();
+    }
+    
+    // Load all models (SRS and PKs with GPU context available)
     let mut models = HashMap::new();
     
     for model_config in &config.models {
@@ -324,9 +348,22 @@ pub async fn start_service(config_path: PathBuf) -> Result<(), Box<dyn std::erro
             }
         };
         
-        // Load SRS parameters
-        let params = match load_srs_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(srs_path) {
-            Ok(p) => p,
+        // Load SRS parameters with proper logrows and commitment
+        let logrows = circuit.settings().run_args.logrows;
+        let commitment = circuit.settings().run_args.commitment.into();
+        
+        info!("[SERVICE] Loading SRS for model {}: srs_path={:?}, logrows={}, commitment={:?}", 
+              model_config.name, srs_path, logrows, commitment);
+        
+        let params: halo2_proofs::poly::kzg::commitment::ParamsKZG<halo2curves::bn256::Bn256> = match crate::execute::load_params_prover::<halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme<halo2curves::bn256::Bn256>>(
+            Some(srs_path),
+            logrows,
+            commitment,
+        ) {
+            Ok(p) => {
+                info!("[SERVICE] SRS loaded successfully: k={}, n={}", p.k(), p.n());
+                p
+            },
             Err(e) => {
                 warn!("Failed to load SRS for model {}: {}", model_config.name, e);
                 continue;
