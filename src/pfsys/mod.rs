@@ -607,65 +607,65 @@ where
     info!("proof started...");
     
     // Log all proof generation parameters
-    info!("[PROOF PARAMS] SRS params: k={}, n={}", params.k(), params.n());
-    info!("[PROOF PARAMS] PK vk: num_instance_columns={}", pk.get_vk().cs().num_instance_columns());
-    info!("[PROOF PARAMS] Check mode: {:?}", check_mode);
-    info!("[PROOF PARAMS] Commitment: {:?}", commitment);
-    info!("[PROOF PARAMS] Transcript type: {:?}", transcript_type);
-    info!("[PROOF PARAMS] Strategy: {:?}", std::any::type_name::<Strategy>());
-    info!("[PROOF PARAMS] Prover: {:?}", std::any::type_name::<P>());
-    info!("[PROOF PARAMS] Verifier: {:?}", std::any::type_name::<V>());
-    info!("[PROOF PARAMS] Circuit: {:?}", std::any::type_name::<C>());
-    info!("[PROOF PARAMS] Scheme: {:?}", std::any::type_name::<Scheme>());
+    // info!("[PROOF PARAMS] SRS params: k={}, n={}", params.k(), params.n());
+    // info!("[PROOF PARAMS] PK vk: num_instance_columns={}", pk.get_vk().cs().num_instance_columns());
+    // info!("[PROOF PARAMS] Check mode: {:?}", check_mode);
+    // info!("[PROOF PARAMS] Commitment: {:?}", commitment);
+    // info!("[PROOF PARAMS] Transcript type: {:?}", transcript_type);
+    // info!("[PROOF PARAMS] Strategy: {:?}", std::any::type_name::<Strategy>());
+    // info!("[PROOF PARAMS] Prover: {:?}", std::any::type_name::<P>());
+    // info!("[PROOF PARAMS] Verifier: {:?}", std::any::type_name::<V>());
+    // info!("[PROOF PARAMS] Circuit: {:?}", std::any::type_name::<C>());
+    // info!("[PROOF PARAMS] Scheme: {:?}", std::any::type_name::<Scheme>());
     
     // Log instances details
-    info!("[PROOF PARAMS] Instances count: {}", instances.len());
-    for (i, instance) in instances.iter().enumerate() {
-        info!("[PROOF PARAMS] Instance {}: length={}", i, instance.len());
-        if instance.len() <= 10 {
-            info!("[PROOF PARAMS] Instance {} values: {:?}", i, instance);
-        } else {
-            info!("[PROOF PARAMS] Instance {} first 5 values: {:?}", i, &instance[..5]);
-            info!("[PROOF PARAMS] Instance {} last 5 values: {:?}", i, &instance[instance.len()-5..]);
-        }
-    }
+    // info!("[PROOF PARAMS] Instances count: {}", instances.len());
+    // for (i, instance) in instances.iter().enumerate() {
+    //     info!("[PROOF PARAMS] Instance {}: length={}", i, instance.len());
+    //     if instance.len() <= 10 {
+    //         info!("[PROOF PARAMS] Instance {} values: {:?}", i, instance);
+    //     } else {
+    //         info!("[PROOF PARAMS] Instance {} first 5 values: {:?}", i, &instance[..5]);
+    //         info!("[PROOF PARAMS] Instance {} last 5 values: {:?}", i, &instance[instance.len()-5..]);
+    //     }
+    // }
     
     // Log circuit details (if available)
-    info!("[PROOF PARAMS] Circuit type: {:?}", std::any::type_name::<C>());
+    // info!("[PROOF PARAMS] Circuit type: {:?}", std::any::type_name::<C>());
     
     // Log circuit information using trait methods
-    info!("[PROOF PARAMS] Circuit without_witnesses available: {}", 
-          std::any::type_name::<C>().contains("GraphCircuit"));
+    // info!("[PROOF PARAMS] Circuit without_witnesses available: {}", 
+    //       std::any::type_name::<C>().contains("GraphCircuit"));
     
     // Try to get circuit-specific information by checking if it's a GraphCircuit
     // We'll use a different approach since we can't downcast generic types
-    if std::any::type_name::<C>().contains("GraphCircuit") {
-        info!("[PROOF PARAMS] Circuit is GraphCircuit type");
-        // We can't access the specific GraphCircuit methods here due to generic constraints
-        // but we can log that we're dealing with a GraphCircuit
-    } else {
-        info!("[PROOF PARAMS] Circuit is not GraphCircuit type");
-    }
+    // if std::any::type_name::<C>().contains("GraphCircuit") {
+    //     info!("[PROOF PARAMS] Circuit is GraphCircuit type");
+    //     // We can't access the specific GraphCircuit methods here due to generic constraints
+    //     // but we can log that we're dealing with a GraphCircuit
+    // } else {
+    //     info!("[PROOF PARAMS] Circuit is not GraphCircuit type");
+    // }
     
     // Log pi_inner details
-    info!("[PROOF PARAMS] PI inner length: {}", pi_inner.len());
-    if !pi_inner.is_empty() {
-        info!("[PROOF PARAMS] PI inner[0] length: {}", pi_inner[0].len());
-        if !pi_inner[0].is_empty() {
-            info!("[PROOF PARAMS] PI inner[0][0] length: {}", pi_inner[0][0].len());
-        }
-    }
+    // info!("[PROOF PARAMS] PI inner length: {}", pi_inner.len());
+    // if !pi_inner.is_empty() {
+    //     info!("[PROOF PARAMS] PI inner[0] length: {}", pi_inner[0].len());
+    //     if !pi_inner[0].is_empty() {
+    //         info!("[PROOF PARAMS] PI inner[0][0] length: {}", pi_inner[0][0].len());
+    //     }
+    // }
     
-    if let Some(protocol) = &protocol {
-        info!("[PROOF PARAMS] Protocol: {:?}", protocol);
-    } else {
-        info!("[PROOF PARAMS] Protocol: None");
-    }
-    if let Some(split) = &split {
-        info!("[PROOF PARAMS] Split: {:?}", split);
-    } else {
-        info!("[PROOF PARAMS] Split: None");
-    }
+    // if let Some(protocol) = &protocol {
+    //     info!("[PROOF PARAMS] Protocol: {:?}", protocol);
+    // } else {
+    //     info!("[PROOF PARAMS] Protocol: None");
+    // }
+    // if let Some(split) = &split {
+    //     info!("[PROOF PARAMS] Split: {:?}", split);
+    // } else {
+    //     info!("[PROOF PARAMS] Split: None");
+    // }
     
     // not wasm32 unknown
     // let now = Instant::now();
