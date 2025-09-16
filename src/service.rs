@@ -448,8 +448,6 @@ async fn gen_witness_and_prove_handler(
         (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable".to_string())
     })?;
     
-    info!("current elapsed time ::: 1 : {:?}", total_start_time.elapsed());
-    
     // Parse options
     let check_mode = match request.check_mode.as_deref() {
         Some("safe") => CheckMode::SAFE,
@@ -457,31 +455,20 @@ async fn gen_witness_and_prove_handler(
         _ => CheckMode::UNSAFE,
     };
 
-    info!("current elapsed time ::: 2 : {:?}", total_start_time.elapsed());
-    
     // Parse proof type
     let proof_type = match request.proof_type.as_deref() {
         Some("for-aggr") => ProofType::ForAggr,
         _ => ProofType::Single,
     };
     
-    info!("current elapsed time ::: 3 : {:?}", total_start_time.elapsed());
-    
-    info!("current elapsed time ::: 4 : {:?}", total_start_time.elapsed());
-    
     // Get model data
     let model_data = {
-        info!("current elapsed time :::3-1 : {:?}", total_start_time.elapsed());
         let global_state = GLOBAL_STATE.get().expect("Global state not initialized");
-        info!("current elapsed time :::3-2 : {:?}", total_start_time.elapsed());
         let global_guard = global_state.lock().map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to lock global state".to_string()))?;
-        info!("current elapsed time :::3-3 : {:?}", total_start_time.elapsed());
         let model = global_guard.model.clone();
-        info!("current elapsed time :::3-4 : {:?}", total_start_time.elapsed());
         model
     };
     
-    info!("current elapsed time ::: 4 : {:?}", total_start_time.elapsed());
     // Use the optimized combined witness + proof generation with preloaded data
     let result = gen_witness_and_prove_with_preloaded_data(
         model_data.circuit,
