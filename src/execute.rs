@@ -1948,7 +1948,14 @@ pub(crate) fn prove(
     proof_type: ProofType,
     check_mode: CheckMode,
 ) -> Result<Snark<Fr, G1Affine>, EZKLError> {
+
+    let t_total = Instant::now();
+
+    let t = Instant::now();
     let data = GraphWitness::from_path(data_path)?;
+    let dur_witness = t.elapsed();
+    info!("timing: witness_load={:?}", dur_witness);
+
     let mut circuit = GraphCircuit::load(compiled_circuit_path)?;
 
     circuit.load_graph_witness(&data)?;
