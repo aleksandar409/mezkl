@@ -105,8 +105,6 @@ pub enum GraphError {
         feature = "ezkl",
         not(all(target_arch = "wasm32", target_os = "unknown"))
     ))]
-    #[error("[eth] {0}")]
-    EthError(#[from] crate::eth::EthError),
     /// Json error
     #[error("[json] {0}")]
     JsonError(#[from] serde_json::Error),

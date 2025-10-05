@@ -1,18 +1,14 @@
 use alloy::primitives::Address as H160;
 use clap::{Command, Parser, Subcommand};
 use clap_complete::{Generator, Shell, generate};
-#[cfg(feature = "python-bindings")]
-use pyo3::{conversion::FromPyObject, exceptions::PyValueError, prelude::*};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::str::FromStr;
 use tosubcommand::{ToFlags, ToSubcommand};
 
-use crate::{Commitments, RunArgs, pfsys::ProofType};
+use crate::pfsys::ProofType;
 
 use crate::circuit::CheckMode;
-use crate::graph::TestDataSource;
-use crate::pfsys::TranscriptType;
 
 /// The default path to the .json data file
 pub const DEFAULT_DATA: &str = "input.json";
@@ -92,30 +88,6 @@ pub const DEFAULT_ONLY_RANGE_CHECK_REBASE: &str = "false";
 pub const DEFAULT_COMMITMENT: &str = "kzg";
 /// Default seed used to generate random data
 pub const DEFAULT_SEED: &str = "21242";
-
-#[cfg(feature = "python-bindings")]
-/// Converts TranscriptType into a PyObject (Required for TranscriptType to be compatible with Python)
-impl IntoPy<PyObject> for TranscriptType {
-    fn into_py(self, py: Python) -> PyObject {
-        match self {
-            TranscriptType::Poseidon => "poseidon".to_object(py),
-            TranscriptType::EVM => "evm".to_object(py),
-        }
-    }
-}
-#[cfg(feature = "python-bindings")]
-/// Obtains TranscriptType from PyObject (Required for TranscriptType to be compatible with Python)
-impl<'source> FromPyObject<'source> for TranscriptType {
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> PyResult<Self> {
-        let trystr = String::extract_bound(ob)?;
-        let strval = trystr.to_string();
-        match strval.to_lowercase().as_str() {
-            "poseidon" => Ok(TranscriptType::Poseidon),
-            "evm" => Ok(TranscriptType::EVM),
-            _ => Err(PyValueError::new_err("Invalid value for TranscriptType")),
-        }
-    }
-}
 
 #[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, PartialOrd)]
 /// Determines what the calibration pass should optimize for
@@ -256,64 +228,6 @@ impl From<&str> for H160Flag {
     fn from(s: &str) -> Self {
         Self {
             inner: H160::from_str(s).unwrap(),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Converts CalibrationTarget into a PyObject (Required for CalibrationTarget to be compatible with Python)
-impl IntoPy<PyObject> for CalibrationTarget {
-    fn into_py(self, py: Python) -> PyObject {
-        match self {
-            CalibrationTarget::Resources { col_overflow: true } => {
-                "resources/col-overflow".to_object(py)
-            }
-            CalibrationTarget::Resources {
-                col_overflow: false,
-            } => "resources".to_object(py),
-            CalibrationTarget::Accuracy => "accuracy".to_object(py),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Obtains CalibrationTarget from PyObject (Required for CalibrationTarget to be compatible with Python)
-impl<'source> FromPyObject<'source> for CalibrationTarget {
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> PyResult<Self> {
-        let strval = String::extract_bound(ob)?;
-        match strval.to_lowercase().as_str() {
-            "resources" => Ok(CalibrationTarget::Resources {
-                col_overflow: false,
-            }),
-            "resources/col-overflow" => Ok(CalibrationTarget::Resources { col_overflow: true }),
-            "accuracy" => Ok(CalibrationTarget::Accuracy),
-            _ => Err(PyValueError::new_err("Invalid value for CalibrationTarget")),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Converts ContractType into a PyObject (Required for ContractType to be compatible with Python)
-impl IntoPy<PyObject> for ContractType {
-    fn into_py(self, py: Python) -> PyObject {
-        match self {
-            ContractType::Verifier { reusable: true } => "verifier/reusable".to_object(py),
-            ContractType::Verifier { reusable: false } => "verifier".to_object(py),
-            ContractType::VerifyingKeyArtifact => "vka".to_object(py),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Obtains ContractType from PyObject (Required for ContractType to be compatible with Python)
-impl<'source> FromPyObject<'source> for ContractType {
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> PyResult<Self> {
-        let strval = String::extract_bound(ob)?;
-        match strval.to_lowercase().as_str() {
-            "verifier" => Ok(ContractType::Verifier { reusable: false }),
-            "verifier/reusable" => Ok(ContractType::Verifier { reusable: true }),
-            "vka" => Ok(ContractType::VerifyingKeyArtifact),
-            _ => Err(PyValueError::new_err("Invalid value for ContractType")),
         }
     }
 }

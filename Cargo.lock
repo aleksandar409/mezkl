@@ -2448,7 +2448,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.3.0"
-source = "git+https://github.com/zkonduit/halo2#f441c920be45f8f05d2c06a173d82e8885a5ed4d?branch=ac%2Fconditional-compilation-icicle2#01c88842679b4308e43ae5ed91c4183e861669bd"
+source = "git+https://github.com/Nemanja0113/mhalo2#69d1af93ee9f80b912d6dd33c872264f608a94db?branch=ac%2Fconditional-compilation-icicle2#69d1af93ee9f80b912d6dd33c872264f608a94db"
 dependencies = [
  "bincode",
  "blake2b_simd",
@@ -6467,7 +6467,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f31bff6daf87277a9014bcdefbc2842b0553392919d1096843c5aad899ca4588"
 dependencies = [
  "anyhow",
- "uniffi_bindgen",
  "uniffi_build",
  "uniffi_core",
  "uniffi_macros",

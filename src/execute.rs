@@ -1,25 +1,22 @@
 use crate::circuit::CheckMode;
 use crate::circuit::region::RegionSettings;
 use crate::graph::input::GraphData;
-use crate::graph::{GraphCircuit, GraphWitness, Model};
-use crate::pfsys::evm::aggregation_kzg::{PoseidonTranscript};
+use crate::graph::{GraphCircuit, GraphWitness};
+use crate::pfsys::evm::aggregation_kzg::PoseidonTranscript;
 use crate::pfsys::{
     ProofSplitCommit, create_proof_circuit,
 };
 use crate::pfsys::{
-    Snark, StrategyType, TranscriptType, load_pk, load_vk, save_pk,
+    Snark, StrategyType, TranscriptType, load_pk, load_vk,
 };
-use crate::pfsys::{srs::*};
-use crate::{Commitments, RunArgs};
+use crate::pfsys::srs::*;
+use crate::Commitments;
 use crate::{EZKLError, commands::*};
-use colored::Colorize;
 use halo2_proofs::dev::VerifyFailure;
+use halo2_proofs::plonk::Circuit;
 #[cfg(feature = "gpu-accelerated")]
 use halo2_proofs::icicle::try_load_and_set_backend_device;
-use halo2_proofs::plonk::self;
-use halo2_proofs::poly::VerificationStrategy;
-use halo2_proofs::poly::commitment::CommitmentScheme;
-use halo2_proofs::poly::commitment::ParamsProver;
+use halo2_proofs::poly::commitment::{CommitmentScheme, Params};
 use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
 use halo2_proofs::poly::kzg::multiopen::{ProverSHPLONK, VerifierSHPLONK};
 use halo2_proofs::poly::kzg::strategy::AccumulatorStrategy as KZGAccumulatorStrategy;
@@ -29,7 +26,6 @@ use halo2_proofs::poly::kzg::{
 use halo2curves::bn256::{Bn256, Fr, G1Affine};
 #[cfg(feature = "gpu-accelerated")]
 use icicle_runtime::{stream::IcicleStream, warmup};
-use indicatif::{ProgressBar, ProgressStyle};
 use instant::Instant;
 use lazy_static::lazy_static;
 use log::debug;
@@ -40,7 +36,6 @@ use snark_verifier::system::halo2::compile;
 use snark_verifier::system::halo2::transcript::evm::EvmTranscript;
 use std::path::Path;
 use std::path::PathBuf;
-use std::time::Duration;
 use thiserror::Error;
 
 lazy_static! {
@@ -129,10 +124,6 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
         )
         .await
         .map(|e| serde_json::to_string(&e).unwrap()),
-        Commands::Mock { model, witness } => mock(
-            model.unwrap_or(DEFAULT_MODEL.into()),
-            witness.unwrap_or(DEFAULT_WITNESS.into()),
-        ),
         
         Commands::Prove {
             witness,
@@ -169,9 +160,6 @@ pub async fn run(command: Commands) -> Result<String, EZKLError> {
     }
 }
 
-#[cfg(not(feature = "no-update"))]
-const INSTALL_BYTES: &[u8] = include_bytes!("../install_ezkl_cli.sh");
-
 /// Get the srs path
 pub fn get_srs_path(logrows: u32, srs_path: Option<PathBuf>, commitment: Commitments) -> PathBuf {
     if let Some(srs_path) = srs_path {
@@ -182,15 +170,8 @@ pub fn get_srs_path(logrows: u32, srs_path: Option<PathBuf>, commitment: Commitm
         }
         match commitment {
             Commitments::KZG => Path::new(&*EZKL_SRS_REPO_PATH).join(format!("kzg{}.srs", logrows)),
-            Commitments::IPA => Path::new(&*EZKL_SRS_REPO_PATH).join(format!("ipa{}.srs", logrows)),
         }
     }
-}
-
-pub(crate) fn table(model: PathBuf, run_args: RunArgs) -> Result<String, EZKLError> {
-    let model = Model::from_run_args(&run_args, &model)?;
-    info!("\n {}", model.table_nodes());
-    Ok(String::new())
 }
 
 pub(crate) async fn gen_witness(
@@ -287,26 +268,6 @@ pub(crate) async fn gen_witness(
     Ok(witness)
 }
 
-// not for wasm targets
-pub(crate) fn init_spinner() -> ProgressBar {
-    let pb = indicatif::ProgressBar::new_spinner();
-    pb.set_draw_target(indicatif::ProgressDrawTarget::stdout());
-    pb.enable_steady_tick(Duration::from_millis(200));
-    pb.set_style(
-        ProgressStyle::with_template("[{elapsed_precise}] {spinner:.blue} {msg}")
-            .unwrap()
-            .tick_strings(&[
-                "------ - ✨ ",
-                "------ - ⏳ ",
-                "------ - 🌎 ",
-                "------ - 🔎 ",
-                "------ - 🥹 ",
-                "------ - 🫠 ",
-                "------ - 👾 ",
-            ]),
-    );
-    pb
-}
 
 use colored_json::ToColoredJson;
 
@@ -322,8 +283,6 @@ pub(crate) fn prove(
     proof_type: ProofType,
     check_mode: CheckMode,
 ) -> Result<Snark<Fr, G1Affine>, EZKLError> {
-
-    let t_total = Instant::now();
 
     let t = Instant::now();
     let data = GraphWitness::from_path(data_path)?;

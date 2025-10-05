@@ -21,7 +21,6 @@ use halo2_proofs::plonk::{
 };
 use halo2_proofs::poly::VerificationStrategy;
 use halo2_proofs::poly::commitment::{CommitmentScheme, Params, ParamsProver, Prover, Verifier};
-use halo2_proofs::poly::ipa::commitment::IPACommitmentScheme;
 use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
 use halo2_proofs::transcript::{EncodedChallenge, TranscriptReadBuffer, TranscriptWriterBuffer};
 use halo2curves::CurveAffine;
@@ -45,9 +44,6 @@ use std::path::PathBuf;
 use thiserror::Error as thisError;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tosubcommand::ToFlags;
-
-#[cfg(feature = "python-bindings")]
-use pyo3::types::PyDictMethods;
 
 use halo2curves::bn256::{Bn256, Fr, G1Affine};
 
@@ -109,31 +105,6 @@ impl From<ProofType> for StrategyType {
     }
 }
 
-#[cfg(feature = "python-bindings")]
-impl ToPyObject for ProofType {
-    fn to_object(&self, py: Python) -> PyObject {
-        match self {
-            ProofType::Single => "Single".to_object(py),
-            ProofType::ForAggr => "ForAggr".to_object(py),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Obtains StrategyType from PyObject (Required for StrategyType to be compatible with Python)
-impl<'source> pyo3::FromPyObject<'source> for ProofType {
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> pyo3::PyResult<Self> {
-        let strval = String::extract_bound(ob)?;
-        match strval.to_lowercase().as_str() {
-            "single" => Ok(ProofType::Single),
-            "for-aggr" => Ok(ProofType::ForAggr),
-            _ => Err(pyo3::exceptions::PyValueError::new_err(
-                "Invalid value for ProofType",
-            )),
-        }
-    }
-}
-
 #[allow(missing_docs)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(all(feature = "ezkl", not(target_arch = "wasm32")), derive(ValueEnum))]
@@ -163,30 +134,6 @@ impl std::fmt::Display for StrategyType {
                 .expect("no values are skipped")
                 .get_name()
                 .fmt(f)
-        }
-    }
-}
-#[cfg(feature = "python-bindings")]
-/// Converts StrategyType into a PyObject (Required for StrategyType to be compatible with Python)
-impl pyo3::IntoPy<PyObject> for StrategyType {
-    fn into_py(self, py: Python) -> PyObject {
-        match self {
-            StrategyType::Single => "single".to_object(py),
-            StrategyType::Accum => "accum".to_object(py),
-        }
-    }
-}
-#[cfg(feature = "python-bindings")]
-/// Obtains StrategyType from PyObject (Required for StrategyType to be compatible with Python)
-impl<'source> pyo3::FromPyObject<'source> for StrategyType {
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> pyo3::PyResult<Self> {
-        let strval = String::extract_bound(ob)?;
-        match strval.to_lowercase().as_str() {
-            "single" => Ok(StrategyType::Single),
-            "accum" => Ok(StrategyType::Accum),
-            _ => Err(pyo3::exceptions::PyValueError::new_err(
-                "Invalid value for StrategyType",
-            )),
         }
     }
 }
@@ -225,54 +172,6 @@ impl ToFlags for TranscriptType {
     fn to_flags(&self) -> Vec<String> {
         vec![format!("{}", self)]
     }
-}
-
-#[cfg(feature = "python-bindings")]
-impl ToPyObject for TranscriptType {
-    fn to_object(&self, py: Python) -> PyObject {
-        match self {
-            TranscriptType::Poseidon => "Poseidon".to_object(py),
-            TranscriptType::EVM => "EVM".to_object(py),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-///
-pub fn g1affine_to_pydict(g1affine_dict: &pyo3::Bound<'_, PyDict>, g1affine: &G1Affine) {
-    let g1affine_x = field_to_string(&g1affine.x);
-    let g1affine_y = field_to_string(&g1affine.y);
-    g1affine_dict.set_item("x", g1affine_x).unwrap();
-    g1affine_dict.set_item("y", g1affine_y).unwrap();
-}
-
-#[cfg(feature = "python-bindings")]
-use halo2curves::bn256::G1;
-#[cfg(feature = "python-bindings")]
-///
-pub fn g1_to_pydict(g1_dict: &pyo3::Bound<'_, PyDict>, g1: &G1) {
-    let g1_x = field_to_string(&g1.x);
-    let g1_y = field_to_string(&g1.y);
-    let g1_z = field_to_string(&g1.z);
-    g1_dict.set_item("x", g1_x).unwrap();
-    g1_dict.set_item("y", g1_y).unwrap();
-    g1_dict.set_item("z", g1_z).unwrap();
-}
-
-/// converts fp into a little endian Hex string
-pub fn field_to_string<F: PrimeField + SerdeObject + Serialize>(fp: &F) -> String {
-    let repr = serde_json::to_string(&fp).unwrap();
-    let b: String = serde_json::from_str(&repr).unwrap();
-    b
-}
-
-/// converts a little endian Hex string into a field element
-pub fn string_to_field<F: PrimeField + SerdeObject + Serialize + DeserializeOwned>(
-    b: &String,
-) -> F {
-    let repr = serde_json::to_string(&b).unwrap();
-    let fp: F = serde_json::from_str(&repr).unwrap();
-    fp
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -321,30 +220,6 @@ where
     pub commitment: Option<Commitments>,
     /// (optional) version of ezkl used to generate the proof
     version: Option<String>,
-}
-
-#[cfg(feature = "python-bindings")]
-use pyo3::{PyObject, Python, ToPyObject, types::PyDict};
-#[cfg(feature = "python-bindings")]
-impl<F: PrimeField + SerdeObject + Serialize, C: CurveAffine + Serialize> ToPyObject for Snark<F, C>
-where
-    C::Scalar: Serialize + DeserializeOwned,
-    C::ScalarExt: Serialize + DeserializeOwned,
-{
-    fn to_object(&self, py: Python) -> PyObject {
-        let dict = PyDict::new(py);
-        let field_elems: Vec<Vec<String>> = self
-            .instances
-            .iter()
-            .map(|x| x.iter().map(|fp| field_to_string(fp)).collect())
-            .collect::<Vec<_>>();
-        dict.set_item("instances", field_elems).unwrap();
-        let hex_proof = hex::encode(&self.proof);
-        dict.set_item("proof", format!("0x{}", hex_proof)).unwrap();
-        dict.set_item("transcript_type", self.transcript_type.to_object(py))
-            .unwrap();
-        dict.to_object(py)
-    }
 }
 
 impl<
@@ -793,18 +668,6 @@ pub fn swap_proof_commitments_polycommit(
             >(snark, commitments)?,
             TranscriptType::Poseidon => swap_proof_commitments::<
                 KZGCommitmentScheme<Bn256>,
-                _,
-                PoseidonTranscript<NativeLoader, _>,
-            >(snark, commitments)?,
-        },
-        Some(Commitments::IPA) => match snark.transcript_type {
-            TranscriptType::EVM => swap_proof_commitments::<
-                IPACommitmentScheme<G1Affine>,
-                _,
-                EvmTranscript<G1Affine, _, _, _>,
-            >(snark, commitments)?,
-            TranscriptType::Poseidon => swap_proof_commitments::<
-                IPACommitmentScheme<G1Affine>,
                 _,
                 PoseidonTranscript<NativeLoader, _>,
             >(snark, commitments)?,

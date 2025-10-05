@@ -42,8 +42,6 @@ pub enum EZKLError {
         feature = "ezkl",
         not(all(target_arch = "wasm32", target_os = "unknown"))
     ))]
-    #[error("[eth] {0}")]
-    EthError(#[from] eth::EthError),
     #[error("[graph] {0}")]
     GraphError(#[from] graph::errors::GraphError),
     #[error("[pfsys] {0}")]
@@ -101,10 +99,8 @@ use circuit::{CheckMode, table::Range};
 use clap::Args;
 use fieldutils::IntegerRep;
 use graph::{MAX_PUBLIC_SRS, Visibility};
-use halo2_proofs::poly::{
-    ipa::commitment::IPACommitmentScheme, kzg::commitment::KZGCommitmentScheme,
-};
-use halo2curves::bn256::{Bn256, G1Affine};
+use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
+use halo2curves::bn256::Bn256;
 use serde::{Deserialize, Serialize};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tosubcommand::ToFlags;
@@ -121,13 +117,6 @@ pub fn version() -> &'static str {
     }
 }
 
-/// Bindings management
-#[cfg(any(
-    feature = "ios-bindings",
-    all(target_arch = "wasm32", target_os = "unknown"),
-    feature = "python-bindings"
-))]
-pub mod bindings;
 /// Methods for configuring tensor operations and assigning values to them in a Halo2 circuit.
 pub mod circuit;
 /// CLI commands.
@@ -162,8 +151,6 @@ pub mod service;
 pub mod srs_sha;
 /// An implementation of multi-dimensional tensors.
 pub mod tensor;
-#[cfg(feature = "ios-bindings")]
-uniffi::setup_scaffolding!();
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use lazy_static::lazy_static;
 
@@ -197,8 +184,6 @@ pub enum Commitments {
     #[default]
     /// KZG
     KZG,
-    /// IPA
-    IPA,
 }
 
 impl From<Option<Commitments>> for Commitments {
@@ -212,7 +197,6 @@ impl FromStr for Commitments {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "kzg" => Ok(Commitments::KZG),
-            "ipa" => Ok(Commitments::IPA),
             _ => Err("Invalid value for Commitments".to_string()),
         }
     }
@@ -224,17 +208,10 @@ impl From<KZGCommitmentScheme<Bn256>> for Commitments {
     }
 }
 
-impl From<IPACommitmentScheme<G1Affine>> for Commitments {
-    fn from(_value: IPACommitmentScheme<G1Affine>) -> Self {
-        Commitments::IPA
-    }
-}
-
 impl std::fmt::Display for Commitments {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Commitments::KZG => write!(f, "kzg"),
-            Commitments::IPA => write!(f, "ipa"),
         }
     }
 }
@@ -251,7 +228,6 @@ impl From<String> for Commitments {
     fn from(value: String) -> Self {
         match value.to_lowercase().as_str() {
             "kzg" => Commitments::KZG,
-            "ipa" => Commitments::IPA,
             _ => {
                 log::error!("Invalid value for Commitments");
                 log::warn!("defaulting to KZG");

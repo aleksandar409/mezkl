@@ -30,7 +30,6 @@ use tosubcommand::ToFlags;
 
 use self::errors::GraphError;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use self::input::OnChainSource;
 use self::input::{FileSource, GraphData};
 use self::modules::{GraphModules, ModuleConfigs, ModuleForwardResult, ModuleSizes};
 use crate::circuit::lookup::LookupOp;
@@ -55,22 +54,11 @@ use log::{debug, error, trace, warn};
 use maybe_rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 pub use model::*;
 pub use node::*;
-#[cfg(feature = "python-bindings")]
-use pyo3::ToPyObject;
-#[cfg(feature = "python-bindings")]
-use pyo3::prelude::*;
-#[cfg(feature = "python-bindings")]
-use pyo3::types::PyDict;
-#[cfg(feature = "python-bindings")]
-use pyo3::types::PyDictMethods;
 
 use serde::{Deserialize, Serialize};
 use std::ops::Deref;
 pub use utilities::*;
 pub use vars::*;
-
-#[cfg(feature = "python-bindings")]
-use crate::pfsys::field_to_string;
 
 /// The safety factor for the range of the lookup table.
 pub const RANGE_MULTIPLIER: IntegerRep = 2;
@@ -317,101 +305,6 @@ impl GraphWitness {
             .map(|i| Tensor::from(i.into_iter()))
             .collect::<Vec<Tensor<Fp>>>()
     }
-}
-
-#[cfg(feature = "python-bindings")]
-impl ToPyObject for GraphWitness {
-    fn to_object(&self, py: Python) -> PyObject {
-        // Create a Python dictionary
-        let dict = PyDict::new(py);
-        let dict_inputs = PyDict::new(py);
-        let dict_params = PyDict::new(py);
-        let dict_outputs = PyDict::new(py);
-
-        let inputs: Vec<Vec<String>> = self
-            .inputs
-            .iter()
-            .map(|x| x.iter().map(field_to_string).collect())
-            .collect();
-
-        let outputs: Vec<Vec<String>> = self
-            .outputs
-            .iter()
-            .map(|x| x.iter().map(field_to_string).collect())
-            .collect();
-
-        dict.set_item("inputs", inputs).unwrap();
-        dict.set_item("outputs", outputs).unwrap();
-        dict.set_item("max_lookup_inputs", self.max_lookup_inputs)
-            .unwrap();
-        dict.set_item("min_lookup_inputs", self.min_lookup_inputs)
-            .unwrap();
-        dict.set_item("max_range_size", self.max_range_size)
-            .unwrap();
-
-        if let Some(processed_inputs) = &self.processed_inputs {
-            //poseidon_hash
-            if let Some(processed_inputs_poseidon_hash) = &processed_inputs.poseidon_hash {
-                insert_poseidon_hash_pydict(&dict_inputs, processed_inputs_poseidon_hash).unwrap();
-            }
-            if let Some(processed_inputs_polycommit) = &processed_inputs.polycommit {
-                insert_polycommit_pydict(&dict_inputs, processed_inputs_polycommit).unwrap();
-            }
-
-            dict.set_item("processed_inputs", dict_inputs).unwrap();
-        }
-
-        if let Some(processed_params) = &self.processed_params {
-            if let Some(processed_params_poseidon_hash) = &processed_params.poseidon_hash {
-                insert_poseidon_hash_pydict(&dict_params, processed_params_poseidon_hash).unwrap();
-            }
-            if let Some(processed_params_polycommit) = &processed_params.polycommit {
-                insert_polycommit_pydict(&dict_params, processed_params_polycommit).unwrap();
-            }
-
-            dict.set_item("processed_params", dict_params).unwrap();
-        }
-
-        if let Some(processed_outputs) = &self.processed_outputs {
-            if let Some(processed_outputs_poseidon_hash) = &processed_outputs.poseidon_hash {
-                insert_poseidon_hash_pydict(&dict_outputs, processed_outputs_poseidon_hash)
-                    .unwrap();
-            }
-            if let Some(processed_outputs_polycommit) = &processed_outputs.polycommit {
-                insert_polycommit_pydict(&dict_outputs, processed_outputs_polycommit).unwrap();
-            }
-
-            dict.set_item("processed_outputs", dict_outputs).unwrap();
-        }
-
-        dict.to_object(py)
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-fn insert_poseidon_hash_pydict(
-    pydict: &Bound<'_, PyDict>,
-    poseidon_hash: &Vec<Fp>,
-) -> Result<(), PyErr> {
-    let poseidon_hash: Vec<String> = poseidon_hash.iter().map(field_to_string).collect();
-    pydict.set_item("poseidon_hash", poseidon_hash)?;
-
-    Ok(())
-}
-
-#[cfg(feature = "python-bindings")]
-fn insert_polycommit_pydict(
-    pydict: &Bound<'_, PyDict>,
-    commits: &Vec<Vec<G1Affine>>,
-) -> Result<(), PyErr> {
-    use crate::bindings::python::PyG1Affine;
-    let poseidon_hash: Vec<Vec<PyG1Affine>> = commits
-        .iter()
-        .map(|c| c.iter().map(|x| PyG1Affine::from(*x)).collect())
-        .collect();
-    pydict.set_item("polycommit", poseidon_hash)?;
-
-    Ok(())
 }
 
 /// model parameters
@@ -1057,15 +950,6 @@ impl GraphCircuit {
         input_types: Vec<InputType>,
     ) -> Result<Vec<Tensor<Fp>>, GraphError> {
         match &data {
-            DataSource::OnChain(source) => {
-                let mut per_item_scale = vec![];
-                for (i, shape) in shapes.iter().enumerate() {
-                    per_item_scale.extend(vec![scales[i]; shape.iter().product::<usize>()]);
-                }
-
-                self.load_on_chain_data(source.clone(), &shapes, per_item_scale)
-                    .await
-            }
             DataSource::File(file_data) => {
                 self.load_file_data(file_data, &shapes, scales, input_types)
             }
@@ -1074,30 +958,6 @@ impl GraphCircuit {
                 self.load_file_data(&data, &shapes, scales, input_types)
             }
         }
-    }
-
-    /// Prepare on chain test data
-    #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-    pub async fn load_on_chain_data(
-        &mut self,
-        source: OnChainSource,
-        shapes: &Vec<Vec<usize>>,
-        scales: Vec<crate::Scale>,
-    ) -> Result<Vec<Tensor<Fp>>, GraphError> {
-        use crate::eth::{evm_quantize, read_on_chain_inputs, setup_eth_backend};
-        let (client, client_address) = setup_eth_backend(&source.rpc, None).await?;
-        let input = read_on_chain_inputs(client.clone(), client_address, &source.call).await?;
-        let quantized_evm_inputs =
-            evm_quantize(client, scales, &input, &source.call.decimals).await?;
-        // on-chain data has already been quantized at this point. Just need to reshape it and push into tensor vector
-        let mut inputs: Vec<Tensor<Fp>> = vec![];
-        for (input, shape) in [quantized_evm_inputs].iter().zip(shapes) {
-            let mut t: Tensor<Fp> = input.iter().cloned().collect();
-            t.reshape(shape)?;
-            inputs.push(t);
-        }
-
-        Ok(inputs)
     }
 
     ///
@@ -1475,85 +1335,6 @@ impl GraphCircuit {
             .map_err(GraphError::InvalidRunArgs)?;
         let model = Model::from_run_args(&params.run_args, model_path)?;
         Self::new_from_settings(model, params.clone(), check_mode)
-    }
-
-    ///
-    #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-    pub async fn populate_on_chain_test_data(
-        &mut self,
-        data: &mut GraphData,
-        test_on_chain_data: TestOnChainData,
-    ) -> Result<(), GraphError> {
-        // Set up local anvil instance for reading on-chain data
-
-        let input_scales = self.model().graph.get_input_scales();
-        let output_scales = self.model().graph.get_output_scales()?;
-        let input_shapes = self.model().graph.input_shapes()?;
-        let output_shapes = self.model().graph.output_shapes()?;
-        let mut input_data = None;
-        let mut output_data = None;
-
-        if matches!(
-            test_on_chain_data.data_sources.input,
-            TestDataSource::OnChain
-        ) {
-            // if not public then fail
-            if self.settings().run_args.input_visibility.is_private() {
-                return Err(GraphError::OnChainDataSource);
-            }
-
-            input_data = match &data.input_data {
-                DataSource::File(input_data) => Some(input_data),
-                _ => {
-                    return Err(GraphError::MissingDataSource);
-                }
-            };
-        }
-        if matches!(
-            test_on_chain_data.data_sources.output,
-            TestDataSource::OnChain
-        ) {
-            // if not public then fail
-            if self.settings().run_args.output_visibility.is_private() {
-                return Err(GraphError::OnChainDataSource);
-            }
-
-            output_data = match &data.output_data {
-                Some(DataSource::File(output_data)) => Some(output_data),
-                _ => return Err(GraphError::MissingDataSource),
-            };
-        }
-        // Merge the input and output data
-        let mut file_data: Vec<Vec<input::FileSourceInner>> = vec![];
-        let mut scales: Vec<crate::Scale> = vec![];
-        let mut shapes: Vec<Vec<usize>> = vec![];
-        if let Some(input_data) = input_data {
-            file_data.extend(input_data.clone());
-            scales.extend(input_scales.clone());
-            shapes.extend(input_shapes.clone());
-        }
-        if let Some(output_data) = output_data {
-            file_data.extend(output_data.clone());
-            scales.extend(output_scales.clone());
-            shapes.extend(output_shapes.clone());
-        };
-        // print file data
-        debug!("file data: {:?}", file_data);
-
-        let on_chain_data: OnChainSource =
-            OnChainSource::test_from_file_data(&file_data, scales, shapes, &test_on_chain_data.rpc)
-                .await?;
-        // Here we update the GraphData struct with the on-chain data
-        if input_data.is_some() {
-            data.input_data = on_chain_data.clone().into();
-        }
-        if output_data.is_some() {
-            data.output_data = Some(on_chain_data.into());
-        }
-        debug!("test on-chain data: {:?}", data);
-        // Save the updated GraphData struct to the data_path
-        data.save(test_on_chain_data.data)?;
-        Ok(())
     }
 }
 
