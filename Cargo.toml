@@ -20,7 +20,7 @@ halo2_gadgets = { git = "https://github.com/zkonduit/halo2", branch= "ac/conditi
 halo2curves = { git = "https://github.com/privacy-scaling-explorations/halo2curves", rev = "b753a832e92d5c86c5c997327a9cf9de86a18851", features = [
     "derive_serde",
 ] }
-halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2", package = "halo2_proofs", branch= "ac/conditional-compilation-icicle2", features = [
+halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2", package = "halo2_proofs", rev = "01c88842679b4308e43ae5ed91c4183e861669bd", features = [
     "circuit-params", "mv-lookup"
 ] }
 rand = { version = "0.8", default-features = false }
@@ -61,11 +61,6 @@ alloy = { git = "https://github.com/alloy-rs/alloy", version = "0.1.0", rev = "5
     "node-bindings",
 
 ], optional = true }
-foundry-compilers = { version = "0.4.1", features = [
-    "svm-solc",
-], optional = true }
-ethabi = { version = "18", optional = true }
-indicatif = { version = "0.17.5", features = ["rayon"], optional = true }
 gag = { version = "1.0.0", default-features = false, optional = true }
 instant = { version = "0.1" }
 reqwest = { version = "0.12.4", default-features = false, features = [
@@ -73,7 +68,7 @@ reqwest = { version = "0.12.4", default-features = false, features = [
     "multipart",
     "stream",
 ], optional = true }
-openssl = { version = "0.10.55", features = ["vendored"], optional = true }
+# openssl = { version = "0.10.55", features = ["vendored"], optional = true }
 tokio-postgres = { version = "0.7.10", optional = true }
 pg_bigdecimal = { version = "0.1.5", optional = true }
 lazy_static = { version = "1.4.0", optional = true }
@@ -85,23 +80,13 @@ pyo3 = { version = "0.23.2", features = [
     "abi3-py37",
     "macros",
 ], default-features = false, optional = true }
-pyo3-async-runtimes = { git = "https://github.com/PyO3/pyo3-async-runtimes", tag = "v0.23.0", features = [
-    "attributes",
-    "tokio-runtime",
-], default-features = false, optional = true }
-pyo3-log = { version = "0.12.0", default-features = false, optional = true }
 tract-onnx = { git = "https://github.com/sonos/tract/", rev = "37132e0397d0a73e5bd3a8615d932dabe44f6736", default-features = false, optional = true }
 tabled = { version = "0.12.0", optional = true }
-objc = { version = "0.2.4", optional = true }
 mimalloc = { version = "0.1", optional = true }
-pyo3-stub-gen = { version = "0.6.0", optional = true }
 
 # universal bindings
 uniffi = { version = "=0.28.0", optional = true }
-getrandom = { version = "0.2.8", optional = true }
 uniffi_bindgen = { version = "=0.28.0", optional = true }
-camino = { version = "^1.1", optional = true }
-uuid = { version = "1.10.0", features = ["v4"], optional = true }
 
 # GPU / device related things (optional - only enabled with gpu-accelerated feature)
 icicle-runtime = { git = "https://github.com/ingonyama-zk/icicle", branch="emir/gate_eval_2", package="icicle-runtime", optional = true }
@@ -111,7 +96,7 @@ icicle-runtime = { git = "https://github.com/ingonyama-zk/icicle", branch="emir/
 colored = { version = "2.0.0", default-features = false, optional = true }
 env_logger = { version = "0.10.0", default-features = false, optional = true }
 chrono = { version = "0.4.31", optional = true }
-sha256 = { version = "1.4.0", optional = true }
+# sha256 = { version = "1.4.0", optional = true }
 
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -176,19 +161,16 @@ ezkl = [
     "serde_json/std",
     "colored_json",
     "dep:alloy",
-    "dep:foundry-compilers",
-    "dep:ethabi",
-    "dep:indicatif",
     "dep:gag",
     "dep:reqwest",
     "dep:tokio-postgres",
     "dep:pg_bigdecimal",
     "dep:lazy_static",
     "dep:tokio",
-    "dep:openssl",
+    # "dep:openssl",
     "dep:mimalloc",
     "dep:chrono",
-    "dep:sha256",
+    # "dep:sha256",
     "dep:clap_complete",
 #    "dep:halo2_solidity_verifier",
     "dep:semver",
@@ -199,7 +181,7 @@ ezkl = [
     "dep:tower-http",
     "dep:dirs",
 ]
-eth = ["dep:alloy", "dep:foundry-compilers", "dep:ethabi"]
+eth = ["dep:alloy"]
 parallel-poly-read = [
     "halo2_proofs/circuit-params",
     "halo2_proofs/parallel-poly-read",
@@ -215,28 +197,9 @@ gpu-accelerated = ["halo2_proofs/gpu-accelerated", "dep:icicle-runtime"]
 empty-cmd = []
 no-banner = []
 no-update = []
-macos-metal = ["halo2_proofs/macos"]
-ios-metal = ["halo2_proofs/ios"]
 
-[patch.'https://github.com/Nemanja0113/mhalo2']
-halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2#69d1af93ee9f80b912d6dd33c872264f608a94db", package = "halo2_proofs", branch= "ac/conditional-compilation-icicle2", features = [
-    "circuit-params", "mv-lookup"
-] }
-
-[patch.'https://github.com/Nemanja0113/mhalo2#f441c920be45f8f05d2c06a173d82e8885a5ed4d']
-halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2#69d1af93ee9f80b912d6dd33c872264f608a94db", package = "halo2_proofs", branch= "ac/conditional-compilation-icicle2", features = [
-    "circuit-params", "mv-lookup"
-] }
-
-[patch.'https://github.com/zkonduit/halo2']
-halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2#69d1af93ee9f80b912d6dd33c872264f608a94db", package = "halo2_proofs", branch= "ac/conditional-compilation-icicle2", features = [
-    "circuit-params", "mv-lookup"
-] }
-
-[patch.'https://github.com/zkonduit/halo2#f441c920be45f8f05d2c06a173d82e8885a5ed4d']
-halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2#69d1af93ee9f80b912d6dd33c872264f608a94db", package = "halo2_proofs", branch= "ac/conditional-compilation-icicle2", features = [
-    "circuit-params", "mv-lookup"
-] }
+[patch."https://github.com/zkonduit/halo2"]
+halo2_proofs = { git = "https://github.com/Nemanja0113/mhalo2", rev = "01c88842679b4308e43ae5ed91c4183e861669bd" }
 
 
 
