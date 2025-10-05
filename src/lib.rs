@@ -133,11 +133,6 @@ pub mod circuit;
 /// CLI commands.
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 pub mod commands;
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-// abigen doesn't generate docs for this module
-#[allow(missing_docs)]
-/// Utility functions for contracts
-pub mod eth;
 /// Command execution
 ///
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
