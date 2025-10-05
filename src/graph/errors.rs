@@ -93,13 +93,6 @@ pub enum GraphError {
     /// Missing Batch Size
     #[error("unknown dimension batch_size in model inputs, set batch_size in variables")]
     MissingBatchSize,
-    /// Tokio postgres error
-    #[cfg(all(
-        feature = "ezkl",
-        not(all(target_arch = "wasm32", target_os = "unknown"))
-    ))]
-    #[error("[tokio postgres] {0}")]
-    TokioPostgresError(#[from] tokio_postgres::Error),
     /// Eth error
     #[cfg(all(
         feature = "ezkl",
@@ -138,9 +131,6 @@ pub enum GraphError {
     /// Max range check input is too large
     #[error("range check {0} is too large")]
     RangeCheckTooLarge(usize),
-    ///Cannot use on-chain data source as private data
-    #[error("cannot use on-chain data source as 1) output for on-chain test 2) as private data 3) as input when using wasm.")]
-    OnChainDataSource,
     /// Missing data source
     #[error("missing data source")]
     MissingDataSource,

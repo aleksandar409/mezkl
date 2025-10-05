@@ -6,9 +6,6 @@ pub mod model;
 pub mod modules;
 /// Inner elements of a computational graph that represent a single operation / constraints.
 pub mod node;
-/// postgres helper functions
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-pub mod postgres;
 /// Helper functions
 pub mod utilities;
 /// Representations of a computational graph's variables.
@@ -668,17 +665,14 @@ impl GraphCircuit {
 /// The data source for a test
 pub enum TestDataSource {
     /// The data is loaded from a file
-    File,
-    /// The data is loaded from the chain
     #[default]
-    OnChain,
+    File,
 }
 
 impl std::fmt::Display for TestDataSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             TestDataSource::File => write!(f, "file"),
-            TestDataSource::OnChain => write!(f, "on-chain"),
         }
     }
 }
@@ -690,7 +684,6 @@ impl From<String> for TestDataSource {
     fn from(value: String) -> Self {
         match value.to_lowercase().as_str() {
             "file" => TestDataSource::File,
-            "on-chain" => TestDataSource::OnChain,
             _ => {
                 error!("invalid data source: {}", value);
                 warn!("using default data source: on-chain");
@@ -707,17 +700,6 @@ pub struct TestSources {
     pub input: TestDataSource,
     ///
     pub output: TestDataSource,
-}
-
-///
-#[derive(Clone, Debug, Default)]
-pub struct TestOnChainData {
-    /// The path to the test witness
-    pub data: std::path::PathBuf,
-    /// rpc endpoint
-    pub rpc: String,
-    /// data sources for the on chain data
-    pub data_sources: TestSources,
 }
 
 impl GraphCircuit {
@@ -904,7 +886,6 @@ impl GraphCircuit {
             DataSource::File(file_data) => {
                 self.load_file_data(file_data, &shapes, scales, input_types)
             }
-            _ => Err(GraphError::OnChainDataSource),
         }
     }
 
@@ -936,7 +917,6 @@ impl GraphCircuit {
             DataSource::File(file_data) => {
                 self.load_file_data(file_data, &shapes, scales, input_types)
             }
-            DataSource::OnChain(_) => Err(GraphError::OnChainDataSource),
         }
     }
 
@@ -952,10 +932,6 @@ impl GraphCircuit {
         match &data {
             DataSource::File(file_data) => {
                 self.load_file_data(file_data, &shapes, scales, input_types)
-            }
-            DataSource::DB(pg) => {
-                let data = pg.fetch_and_format_as_file().await?;
-                self.load_file_data(&data, &shapes, scales, input_types)
             }
         }
     }
