@@ -2150,7 +2150,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.3.0"
-source = "git+ssh://git@github.com/Nemanja0113/halo2_backend.git?rev=0a22ddd0dee441966e362b5603394d3d3793e7b6#0a22ddd0dee441966e362b5603394d3d3793e7b6"
+source = "git+ssh://git@github.com/Nemanja0113/halo2_backend.git?rev=915e5940bb313127fa185271ea94f8de65307823#915e5940bb313127fa185271ea94f8de65307823"
 dependencies = [
  "bincode",
  "blake2b_simd",

@@ -20,7 +20,7 @@ halo2_gadgets = { git = "https://github.com/zkonduit/halo2", branch= "ac/conditi
 halo2curves = { git = "https://github.com/privacy-scaling-explorations/halo2curves", rev = "b753a832e92d5c86c5c997327a9cf9de86a18851", features = [
     "derive_serde",
 ] }
-halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", package = "halo2_proofs", rev = "0a22ddd0dee441966e362b5603394d3d3793e7b6", optional=true, features = [
+halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", package = "halo2_proofs", rev = "915e5940bb313127fa185271ea94f8de65307823", optional=true, features = [
     "circuit-params", "mv-lookup"
 ] }
 rand = { version = "0.8", default-features = false }
@@ -180,7 +180,7 @@ no-banner = []
 no-update = []
 
 [patch."https://github.com/zkonduit/halo2"]
-halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", rev = "0a22ddd0dee441966e362b5603394d3d3793e7b6" }
+halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", rev = "915e5940bb313127fa185271ea94f8de65307823" }
 
 
 
