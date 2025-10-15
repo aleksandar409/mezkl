@@ -215,7 +215,7 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Input 
         if !value.all_prev_assigned() {
             match self.datum_type {
                 InputType::Bool => {
-                    log::debug!("constraining input to be boolean");
+                    // log::debug!("constraining input to be boolean");
                     Ok(Some(super::layouts::boolean_identity(
                         config,
                         region,

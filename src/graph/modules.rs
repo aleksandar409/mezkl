@@ -278,7 +278,7 @@ impl GraphModules {
                     x.clone_from(&inputs[i][0]);
                 });
             } else {
-                log::error!("Poseidon config not initialized");
+                // log::error!("Poseidon config not initialized");
                 return Err(Error::Synthesis);
             }
         }
@@ -319,12 +319,12 @@ impl GraphModules {
                     });
                     polycommit = Some(commitments);
                 } else {
-                    log::warn!("no srs provided for polycommit. processed value will be none");
+                    // log::warn!("no srs provided for polycommit. processed value will be none");
                 }
             } else {
-                log::debug!(
-                    "no verifying key provided for polycommit. processed value will be none"
-                );
+                // log::debug!(
+                //     "no verifying key provided for polycommit. processed value will be none"
+                // );
             }
         }
 

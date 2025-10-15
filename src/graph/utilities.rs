@@ -15,7 +15,8 @@ use halo2curves::bn256::Fr as Fp;
 use halo2curves::ff::PrimeField;
 use itertools::Itertools;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use log::{debug, warn};
+// use log::{debug, warn};
+use log::warn;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use std::sync::Arc;
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
@@ -302,7 +303,7 @@ pub fn new_op_from_onnx(
         }
     };
 
-    debug!("Loading node: {:?}", node);
+    // debug!("Loading node: {:?}", node);
     let mut deleted_indices = vec![];
     let node = match node.op().name().as_ref() {
         "ShiftLeft" => {

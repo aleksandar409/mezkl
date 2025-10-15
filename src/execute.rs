@@ -26,10 +26,10 @@ use halo2_proofs::poly::kzg::{
 use halo2curves::bn256::{Bn256, Fr, G1Affine};
 #[cfg(feature = "gpu-accelerated")]
 use icicle_runtime::{stream::IcicleStream, warmup};
-use instant::Instant;
+// use instant::Instant;
 use lazy_static::lazy_static;
-use log::debug;
-use log::{info, trace, warn};
+// use log::debug;
+use log::{info, warn};
 use snark_verifier::loader::native::NativeLoader;
 use snark_verifier::system::halo2::Config;
 use snark_verifier::system::halo2::compile;
@@ -209,7 +209,7 @@ pub(crate) async fn gen_witness(
     let region_settings =
         RegionSettings::all_true(settings.run_args.decomp_base, settings.run_args.decomp_legs);
 
-    let start_time = Instant::now();
+    // let start_time = Instant::now();
     let witness = if settings.module_requires_polycommit() {
         if get_srs_path(settings.run_args.logrows, srs_path.clone(), commitment).exists() {
             match Commitments::from(settings.run_args.commitment) {
@@ -246,24 +246,24 @@ pub(crate) async fn gen_witness(
     };
 
     // print each variable tuple (symbol, value) as symbol=value
-    trace!(
-        "witness generation {:?} took {:?}",
-        circuit
-            .settings()
-            .run_args
-            .variables
-            .iter()
-            .map(|v| { format!("{}={}", v.0, v.1) })
-            .collect::<Vec<_>>(),
-        start_time.elapsed()
-    );
+    // trace!(
+    //     "witness generation {:?} took {:?}",
+    //     circuit
+    //         .settings()
+    //         .run_args
+    //         .variables
+    //         .iter()
+    //         .map(|v| { format!("{}={}", v.0, v.1) })
+    //         .collect::<Vec<_>>(),
+    //     start_time.elapsed()
+    // );
 
     if let Some(output_path) = output {
         witness.save(output_path)?;
     }
 
     // print the witness in debug
-    debug!("witness: \n {}", witness.as_json()?.to_colored_json_auto()?);
+    // debug!("witness: \n {}", witness.as_json()?.to_colored_json_auto()?);
 
     Ok(witness)
 }
@@ -284,10 +284,10 @@ pub(crate) fn prove(
     check_mode: CheckMode,
 ) -> Result<Snark<Fr, G1Affine>, EZKLError> {
 
-    let t = Instant::now();
+    // let t = Instant::now();
     let data = GraphWitness::from_path(data_path)?;
-    let dur_witness = t.elapsed();
-    info!("timing: witness_load={:?}", dur_witness);
+    // let dur_witness = t.elapsed();
+    // info!("timing: witness_load={:?}", dur_witness);
 
     let mut circuit = GraphCircuit::load(compiled_circuit_path)?;
 
@@ -317,20 +317,20 @@ pub(crate) fn prove(
                 Commitments::KZG,
             )?;
             info!("[CLI PROVE] SRS loaded successfully: k={}, n={}", params.k(), params.n());
-            info!("[CLI PROVE] PK vk: num_instance_columns={}", pk.get_vk().cs().num_instance_columns());
+            // info!("[CLI PROVE] PK vk: num_instance_columns={}", pk.get_vk().cs().num_instance_columns());
             
             // Log detailed circuit parameters
-            let circuit_settings = circuit.settings();
-            info!("[CLI PROVE] Circuit settings: logrows={}, commitment={:?}", 
-                  circuit_settings.run_args.logrows, circuit_settings.run_args.commitment);
-            info!("[CLI PROVE] Circuit input_visibility: {:?}", circuit_settings.run_args.input_visibility);
-            info!("[CLI PROVE] Circuit output_visibility: {:?}", circuit_settings.run_args.output_visibility);
-            info!("[CLI PROVE] Circuit param_visibility: {:?}", circuit_settings.run_args.param_visibility);
-            info!("[CLI PROVE] Circuit available_col_size: {}", circuit_settings.available_col_size());
-            info!("[CLI PROVE] Circuit module_requires_fixed: {}", circuit_settings.module_requires_fixed());
-            info!("[CLI PROVE] Circuit requires_dynamic_lookup: {}", circuit_settings.requires_dynamic_lookup());
-            info!("[CLI PROVE] Circuit requires_shuffle: {}", circuit_settings.requires_shuffle());
-            info!("[CLI PROVE] Circuit module_requires_polycommit: {}", circuit_settings.module_requires_polycommit());
+            // let circuit_settings = circuit.settings();
+            // info!("[CLI PROVE] Circuit settings: logrows={}, commitment={:?}", 
+            //       circuit_settings.run_args.logrows, circuit_settings.run_args.commitment);
+            // info!("[CLI PROVE] Circuit input_visibility: {:?}", circuit_settings.run_args.input_visibility);
+            // info!("[CLI PROVE] Circuit output_visibility: {:?}", circuit_settings.run_args.output_visibility);
+            // info!("[CLI PROVE] Circuit param_visibility: {:?}", circuit_settings.run_args.param_visibility);
+            // info!("[CLI PROVE] Circuit available_col_size: {}", circuit_settings.available_col_size());
+            // info!("[CLI PROVE] Circuit module_requires_fixed: {}", circuit_settings.module_requires_fixed());
+            // info!("[CLI PROVE] Circuit requires_dynamic_lookup: {}", circuit_settings.requires_dynamic_lookup());
+            // info!("[CLI PROVE] Circuit requires_shuffle: {}", circuit_settings.requires_shuffle());
+            // info!("[CLI PROVE] Circuit module_requires_polycommit: {}", circuit_settings.module_requires_polycommit());
             match strategy {
                 StrategyType::Single => create_proof_circuit::<
                     KZGCommitmentScheme<Bn256>,
@@ -400,13 +400,13 @@ pub(crate) fn load_params_prover<Scheme: CommitmentScheme>(
     commitment: Commitments,
 ) -> Result<Scheme::ParamsProver, EZKLError> {
     let srs_path = get_srs_path(logrows, srs_path, commitment);
-    info!("[SRS] Resolved SRS path: {:?} (logrows={}, commitment={:?})", srs_path, logrows, commitment);
+    // info!("[SRS] Resolved SRS path: {:?} (logrows={}, commitment={:?})", srs_path, logrows, commitment);
     let mut params = load_srs_prover::<Scheme>(srs_path)?;
-    info!("[SRS] Loaded SRS: k={}, n={}", params.k(), params.n());
+    // info!("[SRS] Loaded SRS: k={}, n={}", params.k(), params.n());
     if logrows < params.k() {
-        info!("[SRS] Downsizing params from k={} to logrows={}", params.k(), logrows);
+        // info!("[SRS] Downsizing params from k={} to logrows={}", params.k(), logrows);
         params.downsize(logrows);
-        info!("[SRS] After downsizing: k={}, n={}", params.k(), params.n());
+        // info!("[SRS] After downsizing: k={}, n={}", params.k(), params.n());
     }
     Ok(params)
 }

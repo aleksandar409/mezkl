@@ -26,8 +26,9 @@ use halo2_proofs::transcript::{EncodedChallenge, TranscriptReadBuffer, Transcrip
 use halo2curves::CurveAffine;
 use halo2curves::ff::{FromUniformBytes, PrimeField, WithSmallOrderMulGroup};
 use halo2curves::serde::SerdeObject;
-use instant::Instant;
-use log::{debug, info, trace};
+// use instant::Instant;
+// use log::{debug, info, trace};
+use log::info;
 #[cfg(not(feature = "det-prove"))]
 use rand::rngs::OsRng;
 #[cfg(feature = "det-prove")]
@@ -285,7 +286,7 @@ where
     where
         <C as CurveAffine>::ScalarExt: FromUniformBytes<64>,
     {
-        trace!("reading proof");
+        // trace!("reading proof");
         let file =
             std::fs::File::open(proof_path).map_err(|e| PfsysError::LoadProof(format!("{}", e)))?;
         let reader = BufReader::with_capacity(*EZKL_BUF_CAPACITY, file);
@@ -413,17 +414,17 @@ where
     let empty_circuit = <C as Circuit<Scheme::Scalar>>::without_witnesses(circuit);
 
     // Initialize verifying key
-    let now = Instant::now();
-    trace!("preparing VK");
+    // let now = Instant::now();
+    // trace!("preparing VK");
     let vk = keygen_vk_custom(params, &empty_circuit, !disable_selector_compression)?;
-    let elapsed = now.elapsed();
-    info!("VK took {}.{}", elapsed.as_secs(), elapsed.subsec_millis());
+    // let elapsed = now.elapsed();
+    // info!("VK took {}.{}", elapsed.as_secs(), elapsed.subsec_millis());
 
     // Initialize the proving key
-    let now = Instant::now();
+    // let now = Instant::now();
     let pk = keygen_pk(params, vk, &empty_circuit)?;
-    let elapsed = now.elapsed();
-    info!("PK took {}.{}", elapsed.as_secs(), elapsed.subsec_millis());
+    // let elapsed = now.elapsed();
+    // info!("PK took {}.{}", elapsed.as_secs(), elapsed.subsec_millis());
     Ok(pk)
 }
 
@@ -473,13 +474,13 @@ where
         .map(|e| e.deref())
         .collect::<Vec<&[Scheme::Scalar]>>();
     let pi_inner: &[&[&[Scheme::Scalar]]] = &[&pi_inner];
-    trace!("instances {:?}", instances);
-    trace!(
-        "pk num instance column: {:?}",
-        pk.get_vk().cs().num_instance_columns()
-    );
+    // trace!("instances {:?}", instances);
+    // trace!(
+    //     "pk num instance column: {:?}",
+    //     pk.get_vk().cs().num_instance_columns()
+    // );
 
-    info!("proof started...");
+    // info!("proof started...");
     
     // Log all proof generation parameters
     // info!("[PROOF PARAMS] SRS params: k={}, n={}", params.k(), params.n());
@@ -648,7 +649,7 @@ where
     let proof_first_bytes = transcript_new.finalize();
 
     if commitments.is_empty() {
-        log::warn!("no commitments found in witness");
+        // log::warn!("no commitments found in witness");
     }
 
     Ok(proof_first_bytes)
@@ -710,7 +711,7 @@ where
         .map(|e| e.deref())
         .collect::<Vec<&[Scheme::Scalar]>>();
     let instances: &[&[&[Scheme::Scalar]]] = &[&pi_inner];
-    trace!("instances {:?}", instances);
+    // trace!("instances {:?}", instances);
 
     let mut transcript = TranscriptReadBuffer::init(Cursor::new(snark.proof.clone()));
     verify_proof::<Scheme, V, _, TR, _>(params, vk, strategy, instances, &mut transcript, orig_n)
@@ -725,7 +726,7 @@ where
     Scheme::Curve: SerdeObject + CurveAffine,
     Scheme::Scalar: PrimeField + SerdeObject + FromUniformBytes<64>,
 {
-    debug!("loading verification key from {:?}", path);
+    // debug!("loading verification key from {:?}", path);
     let f = File::open(path.clone()).map_err(|e| PfsysError::LoadVk(format!("{}", e)))?;
     let mut reader = BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
     let vk = VerifyingKey::<Scheme::Curve>::read::<_, C>(
@@ -734,7 +735,7 @@ where
         params,
     )
     .map_err(|e| PfsysError::LoadVk(format!("{}", e)))?;
-    info!("loaded verification key ✅");
+    // info!("loaded verification key ✅");
     Ok(vk)
 }
 
@@ -747,8 +748,8 @@ where
     Scheme::Curve: SerdeObject + CurveAffine,
     Scheme::Scalar: PrimeField + SerdeObject + FromUniformBytes<64>,
 {
-    debug!("loading proving key from {:?}", path);
-    let start = instant::Instant::now();
+    // debug!("loading proving key from {:?}", path);
+    // let start = instant::Instant::now();
     let f = File::open(path.clone()).map_err(|e| PfsysError::LoadPk(format!("{}", e)))?;
     let mut reader = BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
     let pk = ProvingKey::<Scheme::Curve>::read::<_, C>(
@@ -757,8 +758,8 @@ where
         params,
     )
     .map_err(|e| PfsysError::LoadPk(format!("{}", e)))?;
-    let elapsed = start.elapsed();
-    info!("loaded proving key in {:?}", elapsed);
+    // let elapsed = start.elapsed();
+    // info!("loaded proving key in {:?}", elapsed);
     Ok(pk)
 }
 
@@ -770,12 +771,12 @@ pub fn save_pk<C: SerdeObject + CurveAffine>(
 where
     C::ScalarExt: FromUniformBytes<64> + SerdeObject,
 {
-    debug!("saving proving key 💾");
+    // debug!("saving proving key 💾");
     let f = File::create(path)?;
     let mut writer = BufWriter::with_capacity(*EZKL_BUF_CAPACITY, f);
     pk.write(&mut writer, serde_format_from_str(&EZKL_KEY_FORMAT))?;
     writer.flush()?;
-    info!("done saving proving key ✅");
+    // info!("done saving proving key ✅");
     Ok(())
 }
 
@@ -787,12 +788,12 @@ pub fn save_vk<C: CurveAffine + SerdeObject>(
 where
     C::ScalarExt: FromUniformBytes<64> + SerdeObject,
 {
-    debug!("saving verification key 💾");
+    // debug!("saving verification key 💾");
     let f = File::create(path)?;
     let mut writer = BufWriter::with_capacity(*EZKL_BUF_CAPACITY, f);
     vk.write(&mut writer, serde_format_from_str(&EZKL_KEY_FORMAT))?;
     writer.flush()?;
-    info!("done saving verification key ✅");
+    // info!("done saving verification key ✅");
     Ok(())
 }
 
@@ -801,7 +802,7 @@ pub fn save_params<Scheme: CommitmentScheme>(
     path: &PathBuf,
     params: &'_ Scheme::ParamsVerifier,
 ) -> Result<(), io::Error> {
-    debug!("saving parameters 💾");
+    // debug!("saving parameters 💾");
     let f = File::create(path)?;
     let mut writer = BufWriter::with_capacity(*EZKL_BUF_CAPACITY, f);
     params.write(&mut writer)?;

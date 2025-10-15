@@ -6,7 +6,9 @@ use halo2_proofs::{
     circuit::{Layouter, Value},
     plonk::{ConstraintSystem, Expression, TableColumn},
 };
-use log::{debug, warn};
+// use log::{debug, warn};
+use log::warn;
+
 use maybe_rayon::prelude::{IntoParallelIterator, ParallelIterator};
 
 use crate::{
@@ -170,7 +172,7 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Table<F> {
         // number of cols needed to store the range
         let num_cols = num_cols_required((range.1 - range.0).abs(), col_size);
 
-        debug!("table range: {:?}", range);
+        // debug!("table range: {:?}", range);
 
         // validate enough columns are provided to store the range
         if preexisting_inputs.len() < num_cols {
@@ -368,7 +370,7 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> RangeCheck<F> {
 impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> RangeCheck<F> {
     /// Configures the table.
     pub fn configure(cs: &mut ConstraintSystem<F>, range: Range, logrows: usize) -> RangeCheck<F> {
-        log::debug!("range check range: {:?}", range);
+        // log::debug!("range check range: {:?}", range);
 
         let factors = cs.blinding_factors() + RESERVED_BLINDING_ROWS_PAD;
         let col_size = Self::cal_col_size(logrows, factors);
@@ -420,13 +422,13 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> RangeCheck<F> {
             let cache_path = cache.join(self.as_path());
             let input_path = cache_path.join("inputs");
             if cache_path.exists() {
-                // log::info!("Loading range check table from cache: {:?}", cache_path);
+                // // log::info!("Loading range check table from cache: {:?}", cache_path);
                 Tensor::load(&input_path)?
             } else {
-                log::info!(
-                    "Generating range check table and saving to cache: {:?}",
-                    cache_path
-                );
+                // log::info!(
+                //     "Generating range check table and saving to cache: {:?}",
+                //     cache_path
+                // );
 
                 // mkdir -p cache_path
                 std::fs::create_dir_all(&cache_path)?;
@@ -436,7 +438,7 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> RangeCheck<F> {
                 inputs
             }
         } else {
-            log::info!("Generating range check {} without cache", self.as_path());
+            // log::info!("Generating range check {} without cache", self.as_path());
 
             Tensor::from(smallest..=largest).map(|x| integer_rep_to_felt(x))
         };

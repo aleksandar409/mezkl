@@ -7,7 +7,8 @@ use std::{
 use halo2_proofs::circuit::Value;
 use halo2curves::ff::PrimeField;
 use itertools::Itertools;
-use log::{error, trace};
+// use log::{error, trace};
+use log::error;
 use maybe_rayon::{
     iter::IntoParallelRefIterator,
     prelude::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator},
@@ -540,7 +541,7 @@ pub fn dot<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
     region.flush()?;
     // time this entire function run
-    let global_start = instant::Instant::now();
+    // let global_start = instant::Instant::now();
 
     let mut values = values.clone();
 
@@ -598,9 +599,9 @@ pub fn dot<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
     // last element is the result
 
-    let elapsed = global_start.elapsed();
-    trace!("dot layout took: {:?}, row {}", elapsed, region.row());
-    trace!("----------------------------");
+    // let elapsed = global_start.elapsed();
+    // trace!("dot layout took: {:?}, row {}", elapsed, region.row());
+    // trace!("----------------------------");
     Ok(last_elem)
 }
 
@@ -2904,7 +2905,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     op: BaseOp,
 ) -> Result<ValTensor<F>, CircuitError> {
     // time to calculate the value of the output
-    let global_start = instant::Instant::now();
+    // let global_start = instant::Instant::now();
 
     let (mut lhs, mut rhs) = (values[0].clone(), values[1].clone());
 
@@ -2964,14 +2965,14 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     output.reshape(&broadcasted_shape)?;
 
-    let end = global_start.elapsed();
-    trace!(
-        "pairwise {} layout took {:?}, row: {}",
-        op.as_str(),
-        end,
-        region.row()
-    );
-    trace!("----------------------------");
+    // let end = global_start.elapsed();
+    // trace!(
+    //     "pairwise {} layout took {:?}, row: {}",
+    //     op.as_str(),
+    //     end,
+    //     region.row()
+    // );
+    // trace!("----------------------------");
 
     Ok(output)
 }
@@ -5046,7 +5047,7 @@ pub(crate) fn range_check<F: PrimeField + TensorType + PartialOrd + std::hash::H
     region.add_used_range_check(*range)?;
 
     // time the entire operation
-    let timer = instant::Instant::now();
+    // let timer = instant::Instant::now();
 
     let x = values[0].clone();
 
@@ -5104,13 +5105,13 @@ pub(crate) fn range_check<F: PrimeField + TensorType + PartialOrd + std::hash::H
 
     region.increment(assigned_len);
 
-    let elapsed = timer.elapsed();
-    trace!(
-        "range check {:?} layout took {:?}, row: {:?}",
-        range,
-        elapsed,
-        region.row()
-    );
+    // let elapsed = timer.elapsed();
+    // trace!(
+    //     "range check {:?} layout took {:?}, row: {:?}",
+    //     range,
+    //     elapsed,
+    //     region.row()
+    // );
 
     Ok(w)
 }
@@ -5165,7 +5166,7 @@ pub(crate) fn nonlinearity<F: PrimeField + TensorType + PartialOrd + std::hash::
     region.add_used_lookup(nl.clone(), values)?;
 
     // time the entire operation
-    let timer = instant::Instant::now();
+    // let timer = instant::Instant::now();
 
     let x = values[0].clone();
 
@@ -5240,13 +5241,13 @@ pub(crate) fn nonlinearity<F: PrimeField + TensorType + PartialOrd + std::hash::
 
     output.reshape(x.dims())?;
 
-    let elapsed = timer.elapsed();
-    trace!(
-        "nonlinearity {} layout took {:?}, row: {:?}",
-        <LookupOp as Op<F>>::as_string(nl),
-        elapsed,
-        region.row()
-    );
+    // let elapsed = timer.elapsed();
+    // trace!(
+    //     "nonlinearity {} layout took {:?}, row: {:?}",
+    //     <LookupOp as Op<F>>::as_string(nl),
+    //     elapsed,
+    //     region.row()
+    // );
 
     // constrain the calculated output to a column
     Ok(output)
@@ -6023,9 +6024,9 @@ pub fn round<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let negative_one = create_constant_tensor(integer_rep_to_felt(-1), 1);
 
     // if scale is not exactly divisible by 2 we warn
-    if scale.0 % 2.0 != 0.0 {
-        log::warn!("Scale is not exactly divisible by 2.0, rounding may not be accurate");
-    }
+    // if scale.0 % 2.0 != 0.0 {
+    //     log::warn!("Scale is not exactly divisible by 2.0, rounding may not be accurate");
+    // }
 
     let midway_point: ValTensor<F> = create_constant_tensor(
         integer_rep_to_felt((scale.0 / 2.0).round() as IntegerRep),
@@ -6171,9 +6172,9 @@ pub fn round_half_to_even<F: PrimeField + TensorType + PartialOrd + std::hash::H
     let zero = ValType::Constant(F::ZERO);
 
     // if scale is not exactly divisible by 2 we warn
-    if scale.0 % 2.0 != 0.0 {
-        log::warn!("Scale is not exactly divisible by 2.0, rounding may not be accurate");
-    }
+    // if scale.0 % 2.0 != 0.0 {
+    //     log::warn!("Scale is not exactly divisible by 2.0, rounding may not be accurate");
+    // }
 
     let midway_point: ValTensor<F> = create_constant_tensor(
         integer_rep_to_felt((scale.0 / 2.0).round() as IntegerRep),

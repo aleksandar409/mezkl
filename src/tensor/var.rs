@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use log::{debug, error, warn};
+// use log::{debug, error, warn};
+use log::error;
 
 use crate::circuit::{CheckMode, region::ConstantsMap};
 
@@ -84,12 +85,12 @@ impl VarTensor {
         modulo = ((capacity + modulo) / max_rows) + 1;
         let mut advices = vec![];
 
-        if modulo > 1 {
-            warn!(
-                "using column duplication for {} unblinded advice blocks",
-                modulo - 1
-            );
-        }
+        // if modulo > 1 {
+        //     warn!(
+        //         "using column duplication for {} unblinded advice blocks",
+        //         modulo - 1
+        //     );
+        // }
 
         for _ in 0..modulo {
             let mut inner = vec![];
@@ -134,7 +135,7 @@ impl VarTensor {
         let mut advices = vec![];
 
         if modulo > 1 {
-            debug!("using column duplication for {} advice blocks", modulo - 1);
+            // debug!("using column duplication for {} advice blocks", modulo - 1);
         }
 
         for _ in 0..modulo {
@@ -186,7 +187,7 @@ impl VarTensor {
         modulo = (num_constants + modulo) / max_rows + 1;
 
         if modulo > 1 {
-            debug!("using column duplication for {} fixed columns", modulo - 1);
+            // debug!("using column duplication for {} fixed columns", modulo - 1);
         }
 
         for _ in 0..modulo {
@@ -518,7 +519,7 @@ impl VarTensor {
 
         let mut flush_len = 0;
         if current_cartesian.0 != final_cartesian.0 {
-            debug!("Values overflow the column, flushing to next column");
+            // debug!("Values overflow the column, flushing to next column");
             // diff is the number of values that overflow the column
             flush_len += self.col_size() - current_cartesian.2;
         }

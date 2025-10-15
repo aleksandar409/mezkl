@@ -142,8 +142,8 @@ impl From<&str> for CalibrationTarget {
             "resources/col-overflow" => CalibrationTarget::Resources { col_overflow: true },
             "accuracy" => CalibrationTarget::Accuracy,
             _ => {
-                log::error!("Invalid value for CalibrationTarget");
-                log::warn!("Defaulting to resources");
+                // log::error!("Invalid value for CalibrationTarget");
+                // log::warn!("Defaulting to resources");
                 CalibrationTarget::default()
             }
         }
@@ -198,8 +198,8 @@ impl From<&str> for ContractType {
             "verifier/reusable" => ContractType::Verifier { reusable: true },
             "vka" => ContractType::VerifyingKeyArtifact,
             _ => {
-                log::error!("Invalid value for ContractType");
-                log::warn!("Defaulting to verifier");
+                // log::error!("Invalid value for ContractType");
+                // log::warn!("Defaulting to verifier");
                 ContractType::default()
             }
         }

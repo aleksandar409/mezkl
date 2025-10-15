@@ -6,7 +6,7 @@ use crate::RunArgs;
 use halo2_proofs::plonk::{Column, ConstraintSystem, Instance};
 use halo2curves::ff::PrimeField;
 use itertools::Itertools;
-use log::debug;
+// use log::debug;
 use serde::{Deserialize, Serialize};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tosubcommand::ToFlags;
@@ -94,8 +94,8 @@ impl<'a> From<&'a str> for Visibility {
                 outlets: vec![],
             },
             _ => {
-                log::error!("Invalid value for Visibility: {}", s);
-                log::warn!("Defaulting to private");
+                // log::error!("Invalid value for Visibility: {}", s);
+                // log::warn!("Defaulting to private");
                 Visibility::Private
             }
         }
@@ -339,9 +339,9 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> ModelVars<F> {
         instance_scale: crate::Scale,
         existing_instance: Option<Column<Instance>>,
     ) {
-        debug!("model uses {:?} instance dims", instance_dims);
+        // debug!("model uses {:?} instance dims", instance_dims);
         self.instance = if let Some(existing_instance) = existing_instance {
-            debug!("using existing instance");
+            // debug!("using existing instance");
             Some(ValTensor::new_instance_from_col(
                 instance_dims,
                 instance_scale,
@@ -354,13 +354,13 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> ModelVars<F> {
 
     /// Creates new ModelVars with allocated columns based on settings
     pub fn new(cs: &mut ConstraintSystem<F>, params: &GraphSettings) -> Self {
-        debug!("number of blinding factors: {}", cs.blinding_factors());
+        // debug!("number of blinding factors: {}", cs.blinding_factors());
 
         let logrows = params.run_args.logrows as usize;
         let var_len = params.total_assignments;
         let num_inner_cols = params.run_args.num_inner_cols;
-        let num_constants = params.total_const_size;
-        let module_requires_fixed = params.module_requires_fixed();
+        // let num_constants = params.total_const_size;
+        // let module_requires_fixed = params.module_requires_fixed();
         let requires_dynamic_lookup = params.requires_dynamic_lookup();
         let requires_shuffle = params.requires_shuffle();
         let dynamic_lookup_and_shuffle_size = params.dynamic_lookup_and_shuffle_col_size();
@@ -381,15 +381,15 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> ModelVars<F> {
             }
         }
 
-        debug!(
-            "model uses {} advice blocks (size={})",
-            advices.iter().map(|v| v.num_blocks()).sum::<usize>(),
-            num_inner_cols
-        );
+        // debug!(
+        //     "model uses {} advice blocks (size={})",
+        //     advices.iter().map(|v| v.num_blocks()).sum::<usize>(),
+        //     num_inner_cols
+        // );
 
-        let num_const_cols =
-            VarTensor::constant_cols(cs, logrows, num_constants, module_requires_fixed);
-        debug!("model uses {} fixed columns", num_const_cols);
+        // let num_const_cols =
+        //     VarTensor::constant_cols(cs, logrows, num_constants, module_requires_fixed);
+        // debug!("model uses {} fixed columns", num_const_cols);
 
         ModelVars {
             advices,

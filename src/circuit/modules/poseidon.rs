@@ -169,7 +169,7 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
 
         let message = message[0].clone();
 
-        let start_time = instant::Instant::now();
+        // let start_time = instant::Instant::now();
 
         let local_constants = constants.clone();
 
@@ -253,11 +253,11 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
                 Ok(assigned_message?)
             },
         );
-        log::trace!(
-            "input (N={:?}) layout took: {:?}",
-            message.len(),
-            start_time.elapsed()
-        );
+        // log::trace!(
+        //     "input (N={:?}) layout took: {:?}",
+        //     message.len(),
+        //     start_time.elapsed()
+        // );
         res.map_err(|e| e.into())
     }
 
@@ -281,9 +281,9 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
         // extract the values from the input cells
         let mut assigned_input: Tensor<ValType<Fp>> =
             input_cells.iter().map(|e| ValType::from(e.clone())).into();
-        let len = assigned_input.len();
+        // let len = assigned_input.len();
 
-        let start_time = instant::Instant::now();
+        // let start_time = instant::Instant::now();
 
         let pow5_chip = Pow5Chip::construct(self.config.pow5_config.clone());
         // initialize the hasher
@@ -300,15 +300,15 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
                 .map_err(|_| Error::Synthesis)?,
         )?;
 
-        let duration = start_time.elapsed();
-        log::trace!("layout (N={:?}) took: {:?}", len, duration);
+        // let duration = start_time.elapsed();
+        // log::trace!("layout (N={:?}) took: {:?}", len, duration);
 
         let result = Tensor::from(vec![ValType::from(hash.clone())].into_iter());
 
         let output = match result[0].clone() {
             ValType::PrevAssigned(v) => v,
             _ => {
-                log::error!("wrong input type, must be previously assigned");
+                // log::error!("wrong input type, must be previously assigned");
                 return Err(Error::Synthesis.into());
             }
         };
@@ -330,7 +330,7 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
             )?;
 
             assigned_input.reshape(input[0].dims()).map_err(|e| {
-                log::error!("reshape failed: {:?}", e);
+                // log::error!("reshape failed: {:?}", e);
                 Error::Synthesis
             })?;
 
@@ -347,7 +347,7 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
             return Ok(vec![vec![]]);
         }
 
-        let start_time = instant::Instant::now();
+        // let start_time = instant::Instant::now();
 
         let hash = halo2_gadgets::poseidon::primitives::Hash::<
             _,
@@ -358,8 +358,8 @@ impl<S: Spec<Fp, WIDTH, RATE> + Sync, const WIDTH: usize, const RATE: usize> Mod
         >::init()
         .hash(message);
 
-        let duration = start_time.elapsed();
-        log::trace!("run (N={:?}) took: {:?}", len, duration);
+        // let duration = start_time.elapsed();
+        // log::trace!("run (N={:?}) took: {:?}", len, duration);
 
         Ok(vec![vec![hash]])
     }
@@ -525,10 +525,10 @@ mod tests {
 
         for i in (32..128).step_by(32) {
             // print a bunch of new lines
-            log::info!(
-                "i is {} -------------------------------------------------",
-                i
-            );
+            // log::info!(
+            //     "i is {} -------------------------------------------------",
+            //     i
+            // );
 
             let message: Vec<Fp> = (0..i).map(|_| Fp::random(rng)).collect::<Vec<_>>();
             let output = PoseidonChip::<PoseidonSpec, WIDTH, RATE>::run(message.clone()).unwrap();

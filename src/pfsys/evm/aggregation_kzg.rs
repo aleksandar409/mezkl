@@ -1,8 +1,8 @@
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use crate::graph::CircuitSize;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use crate::graph::CircuitSize;
 use crate::pfsys::{Snark, SnarkWitness};
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use colored_json::ToColoredJson;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use colored_json::ToColoredJson;
 use halo2_proofs::circuit::AssignedCell;
 use halo2_proofs::plonk::{self};
 use halo2_proofs::{
@@ -20,9 +20,9 @@ use halo2_wrong_ecc::{
 use halo2curves::bn256::{Bn256, Fq, Fr, G1Affine};
 use halo2curves::ff::PrimeField;
 use itertools::Itertools;
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use log::debug;
-use log::trace;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use log::debug;
+// use log::trace;
 use rand::rngs::OsRng;
 use snark_verifier::loader::native::NativeLoader;
 use snark_verifier::loader::EcPointLoader;
@@ -142,7 +142,7 @@ pub fn aggregate<'a>(
             let split_commit = match snark.clone().split {
                 Some(split) => split,
                 None => {
-                    log::error!("Failed to split KZG commit for sequential proofs");
+                    // log::error!("Failed to split KZG commit for sequential proofs");
                     return Err(plonk::Error::Synthesis);
                 }
             };
@@ -158,10 +158,10 @@ pub fn aggregate<'a>(
                     loader
                         .ec_point_assert_eq("assert commits match", output, input)
                         .map_err(|e| {
-                            log::error!(
-                                "Failed to match KZG commits for sequential proofs: {:?}",
-                                e
-                            );
+                            // log::error!(
+                            //     "Failed to match KZG commits for sequential proofs: {:?}",
+                            //     e
+                            // );
                             plonk::Error::Synthesis
                         })?;
                 }
@@ -199,21 +199,21 @@ impl AggregationConfig {
         let range_config =
             RangeChip::<F>::configure(meta, &main_gate_config, composition_bits, overflow_bits);
 
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        {
-            let circuit_size = CircuitSize::from_cs(meta, 23);
+        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        // {
+        //     let circuit_size = CircuitSize::from_cs(meta, 23);
 
-            // not wasm
+        //     // not wasm
 
-            debug!(
-                "circuit size: \n {}",
-                circuit_size
-                    .as_json()
-                    .unwrap()
-                    .to_colored_json_auto()
-                    .unwrap()
-            );
-        }
+        //     // debug!(
+        //     //     "circuit size: \n {}",
+        //     //     circuit_size
+        //     //         .as_json()
+        //     //         .unwrap()
+        //     //         .to_colored_json_auto()
+        //     //         .unwrap()
+        //     // );
+        // }
 
         AggregationConfig {
             main_gate_config,
@@ -262,7 +262,7 @@ impl AggregationCircuit {
         let mut accumulators = vec![];
 
         for snark in snarks.iter() {
-            trace!("Aggregating with snark instances {:?}", snark.instances);
+            // trace!("Aggregating with snark instances {:?}", snark.instances);
             let mut transcript = PoseidonTranscript::<NativeLoader, _>::new(snark.proof.as_slice());
             let proof = PlonkSuccinctVerifier::read_proof(
                 svk,
@@ -271,7 +271,7 @@ impl AggregationCircuit {
                 &mut transcript,
             )
             .map_err(|e| {
-                log::error!("{:?}", e);
+                // log::error!("{:?}", e);
                 AggregationError::ProofRead
             })?;
             let mut accum = PlonkSuccinctVerifier::verify(
@@ -284,7 +284,7 @@ impl AggregationCircuit {
             accumulators.append(&mut accum);
         }
 
-        trace!("Accumulator");
+        // trace!("Accumulator");
         let (accumulator, as_proof) = {
             let mut transcript = PoseidonTranscript::<NativeLoader, _>::new(Vec::new());
             let accumulator =
@@ -293,7 +293,7 @@ impl AggregationCircuit {
             (accumulator, transcript.finalize())
         };
 
-        trace!("KzgAccumulator");
+        // trace!("KzgAccumulator");
         let KzgAccumulator { lhs, rhs } = accumulator;
         let instances = [lhs.x, lhs.y, rhs.x, rhs.y]
             .map(fe_to_limbs::<_, _, LIMBS, BITS>)

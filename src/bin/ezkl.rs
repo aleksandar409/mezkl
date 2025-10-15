@@ -26,7 +26,7 @@ use rand::prelude::SliceRandom;
 #[tokio::main(flavor = "current_thread")]
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 pub async fn main() {
-    use log::debug;
+    // use log::debug;
 
     let args = Cli::parse();
 
@@ -37,10 +37,10 @@ pub async fn main() {
         #[cfg(not(any(target_arch = "wasm32", feature = "no-banner")))]
         banner();
         
-        debug!(
-            "command: \n {}",
-            &command.as_json().to_colored_json_auto().unwrap()
-        );
+        // // debug!(
+        //     "command: \n {}",
+        //     &command.as_json().to_colored_json_auto().unwrap()
+        // );
         let res = run(command).await;
         match &res {
             Ok(_) => {

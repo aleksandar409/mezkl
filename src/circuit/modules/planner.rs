@@ -15,7 +15,7 @@ use halo2_proofs::{
         Instance, Selector, TableColumn,
     },
 };
-use log::{debug, trace};
+// use log::{debug, trace};
 
 /// A simple [`FloorPlanner`] that performs minimal optimizations.
 #[derive(Debug)]
@@ -110,17 +110,17 @@ impl<'a, F: Field, CS: Assignment<F> + 'a + SyncDeps> Layouter<F> for ModuleLayo
             let index = match name.split("_enter_module_").last() {
                 Some(v) => v,
                 None => {
-                    log::error!("Invalid module name");
+                    // log::error!("Invalid module name");
                     return Err(Error::Synthesis);
                 }
             };
             let index = index.parse::<usize>().map_err(|_| {
-                log::error!("Invalid module name");
+                // log::error!("Invalid module name");
                 Error::Synthesis
             })?;
-            if !self.regions.contains_key(&index) {
-                debug!("spawning module {}", index)
-            };
+            // if !self.regions.contains_key(&index) {
+            //     debug!("spawning module {}", index)
+            // };
             self.current_module = index;
         }
 
@@ -216,16 +216,16 @@ impl<'a, F: Field, CS: Assignment<F> + 'a + SyncDeps> Layouter<F> for ModuleLayo
             }
         }
 
-        trace!("region {} assigned", region_index);
-        trace!("total_constants: {:?}", self.total_constants);
-        let max_row_index = self
-            .columns
-            .iter()
-            .filter(|((module, _), _)| *module == self.current_module)
-            .map(|(_, row)| *row)
-            .max()
-            .unwrap_or(0);
-        trace!("max_row_index: {:?}", max_row_index);
+        // trace!("region {} assigned", region_index);
+        // trace!("total_constants: {:?}", self.total_constants);
+        // let max_row_index = self
+        //     .columns
+        //     .iter()
+        //     .filter(|((module, _), _)| *module == self.current_module)
+        //     .map(|(_, row)| *row)
+        //     .max()
+        //     .unwrap_or(0);
+        // trace!("max_row_index: {:?}", max_row_index);
 
         Ok(result)
     }

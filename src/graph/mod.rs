@@ -14,8 +14,8 @@ pub mod vars;
 /// errors for the graph
 pub mod errors;
 
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use colored_json::ToColoredJson;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use colored_json::ToColoredJson;
 #[cfg(all(not(not(feature = "ezkl")), unix))]
 use gag::Gag;
 use halo2_proofs::plonk::VerifyingKey;
@@ -47,7 +47,8 @@ use halo2curves::bn256::{self, Fr as Fp, G1Affine};
 use halo2curves::ff::{Field, PrimeField};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use lazy_static::lazy_static;
-use log::{debug, error, trace, warn};
+// use log::{debug, error, trace, warn};
+use log::{error, warn};
 use maybe_rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 pub use model::*;
 pub use node::*;
@@ -269,7 +270,7 @@ impl GraphWitness {
             serde_json::from_reader(reader).map_err(Into::<GraphError>::into)?;
 
         // check versions match
-        crate::check_version_string_matches(witness.version.as_deref().unwrap_or(""));
+        // crate::check_version_string_matches(witness.version.as_deref().unwrap_or(""));
 
         Ok(witness)
     }
@@ -477,7 +478,7 @@ impl GraphSettings {
             std::io::Error::new(std::io::ErrorKind::Other, e)
         })?;
 
-        crate::check_version_string_matches(&settings.version);
+        // crate::check_version_string_matches(&settings.version);
 
         Ok(settings)
     }
@@ -507,8 +508,8 @@ impl GraphSettings {
         if let Some(num_blinding_factors) = self.num_blinding_factors {
             base.pow(self.run_args.logrows) as usize - num_blinding_factors - 1
         } else {
-            log::error!("num_blinding_factors not set");
-            log::warn!("using default available_col_size");
+            // log::error!("num_blinding_factors not set");
+            // log::warn!("using default available_col_size");
             base.pow(self.run_args.logrows) as usize - ASSUMED_BLINDING_FACTORS - 1
         }
     }
@@ -593,70 +594,70 @@ impl GraphCircuit {
 
     ///
     pub fn load(path: std::path::PathBuf) -> Result<Self, GraphError> {
-        log::info!("Starting GraphCircuit::load for path: {}", path.display());
+        // log::info!("Starting GraphCircuit::load for path: {}", path.display());
         
         // read bytes from file
-        log::info!("Opening file: {}", path.display());
+        // log::info!("Opening file: {}", path.display());
         let f = std::fs::File::open(&path).map_err(|e| {
-            log::error!("Failed to open file {}: {}", path.display(), e);
+            // log::error!("Failed to open file {}: {}", path.display(), e);
             GraphError::ReadWriteFileError(path.display().to_string(), e.to_string())
         })?;
         
         // Get file metadata to log file size
-        let metadata = f.metadata().map_err(|e| {
-            log::error!("Failed to get metadata for file {}: {}", path.display(), e);
-            GraphError::ReadWriteFileError(path.display().to_string(), e.to_string())
-        })?;
-        log::info!("File size: {} bytes", metadata.len());
+        // let metadata = f.metadata().map_err(|e| {
+        //     // log::error!("Failed to get metadata for file {}: {}", path.display(), e);
+        //     GraphError::ReadWriteFileError(path.display().to_string(), e.to_string())
+        // })?;
+        // log::info!("File size: {} bytes", metadata.len());
         
         let reader = std::io::BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
-        log::info!("Created BufReader with capacity: {}", *EZKL_BUF_CAPACITY);
+        // log::info!("Created BufReader with capacity: {}", *EZKL_BUF_CAPACITY);
         
-        log::info!("Starting bincode deserialization...");
+        // log::info!("Starting bincode deserialization...");
         let result: GraphCircuit = bincode::deserialize_from(reader).map_err(|e| {
-            log::error!("Bincode deserialization failed: {}", e);
-            log::error!("Error type: {:?}", std::any::type_name_of_val(&e));
+            // log::error!("Bincode deserialization failed: {}", e);
+            // log::error!("Error type: {:?}", std::any::type_name_of_val(&e));
             // Log the specific bincode error kind
-            match &*e {
-                bincode::ErrorKind::Io(io_err) => {
-                    log::error!("Underlying IO error: {}", io_err);
-                }
-                bincode::ErrorKind::InvalidUtf8Encoding(utf8_err) => {
-                    log::error!("Invalid UTF-8 encoding: {}", utf8_err);
-                }
-                bincode::ErrorKind::InvalidBoolEncoding(val) => {
-                    log::error!("Invalid bool encoding: {}", val);
-                }
-                bincode::ErrorKind::InvalidCharEncoding => {
-                    log::error!("Invalid char encoding");
-                }
-                bincode::ErrorKind::InvalidTagEncoding(tag) => {
-                    log::error!("Invalid tag encoding: {}", tag);
-                }
-                bincode::ErrorKind::DeserializeAnyNotSupported => {
-                    log::error!("DeserializeAny not supported");
-                }
-                bincode::ErrorKind::SizeLimit => {
-                    log::error!("Size limit exceeded");
-                }
-                bincode::ErrorKind::SequenceMustHaveLength => {
-                    log::error!("Sequence must have length");
-                }
-                bincode::ErrorKind::Custom(msg) => {
-                    log::error!("Custom bincode error: {}", msg);
-                }
-            }
+            // match &*e {
+            //     bincode::ErrorKind::Io(io_err) => {
+            //         log::error!("Underlying IO error: {}", io_err);
+            //     }
+            //     bincode::ErrorKind::InvalidUtf8Encoding(utf8_err) => {
+            //         log::error!("Invalid UTF-8 encoding: {}", utf8_err);
+            //     }
+            //     bincode::ErrorKind::InvalidBoolEncoding(val) => {
+            //         log::error!("Invalid bool encoding: {}", val);
+            //     }
+            //     bincode::ErrorKind::InvalidCharEncoding => {
+            //         log::error!("Invalid char encoding");
+            //     }
+            //     bincode::ErrorKind::InvalidTagEncoding(tag) => {
+            //         log::error!("Invalid tag encoding: {}", tag);
+            //     }
+            //     bincode::ErrorKind::DeserializeAnyNotSupported => {
+            //         log::error!("DeserializeAny not supported");
+            //     }
+            //     bincode::ErrorKind::SizeLimit => {
+            //         log::error!("Size limit exceeded");
+            //     }
+            //     bincode::ErrorKind::SequenceMustHaveLength => {
+            //         log::error!("Sequence must have length");
+            //     }
+            //     bincode::ErrorKind::Custom(msg) => {
+            //         log::error!("Custom bincode error: {}", msg);
+            //     }
+            // }
             e
         })?;
-        log::info!("Bincode deserialization completed successfully");
+        // log::info!("Bincode deserialization completed successfully");
 
         // check the versions matche
-        log::info!("Checking version compatibility. Artifact version: {}", result.core.settings.version);
-        crate::check_version_string_matches(&result.core.settings.version);
-        log::info!("Version check completed");
+        // log::info!("Checking version compatibility. Artifact version: {}", result.core.settings.version);
+        // crate::check_version_string_matches(&result.core.settings.version);
+        // log::info!("Version check completed");
 
-        log::info!("GraphCircuit::load completed successfully");
-        log::info!("Loaded circuit with {} settings and witness data", result.core.settings.version);
+        // log::info!("GraphCircuit::load completed successfully");
+        // log::info!("Loaded circuit with {} settings and witness data", result.core.settings.version);
         Ok(result)
     }
 }
@@ -810,11 +811,11 @@ impl GraphCircuit {
             public_inputs.extend(processed_outputs.get_instances().into_iter().flatten());
         }
 
-        if public_inputs.len() < 11 {
-            debug!("public inputs: {:?}", public_inputs);
-        } else {
-            debug!("public inputs: {:?} ...", &public_inputs[0..10]);
-        }
+        // if public_inputs.len() < 11 {
+        //     debug!("public inputs: {:?}", public_inputs);
+        // } else {
+        //     debug!("public inputs: {:?} ...", &public_inputs[0..10]);
+        // }
 
         Ok(public_inputs)
     }
@@ -854,11 +855,11 @@ impl GraphCircuit {
             public_inputs.processed_outputs = elements.processed_outputs.clone();
         }
 
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        debug!(
-            "rescaled and processed public inputs: {}",
-            serde_json::to_string(&public_inputs)?.to_colored_json_auto()?
-        );
+        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        // debug!(
+        //     "rescaled and processed public inputs: {}",
+        //     serde_json::to_string(&public_inputs)?.to_colored_json_auto()?
+        // );
 
         Ok(Some(public_inputs))
     }
@@ -880,7 +881,7 @@ impl GraphCircuit {
         let shapes = self.model().graph.input_shapes()?;
         let scales = self.model().graph.get_input_scales();
         let input_types = self.model().graph.get_input_types()?;
-        debug!("input scales: {:?}", scales);
+        // debug!("input scales: {:?}", scales);
 
         match &data.input_data {
             DataSource::File(file_data) => {
@@ -898,7 +899,7 @@ impl GraphCircuit {
         let shapes = self.model().graph.input_shapes()?;
         let scales = self.model().graph.get_input_scales();
         let input_types = self.model().graph.get_input_types()?;
-        debug!("input scales: {:?}", scales);
+        // debug!("input scales: {:?}", scales);
 
         self.process_data_source(&data.input_data, shapes, scales, input_types)
             .await
@@ -1104,11 +1105,11 @@ impl GraphCircuit {
             .settings()
             .clone();
 
-        debug!(
-            "setting lookup_range to: {:?}, setting logrows to: {}",
-            self.settings().run_args.lookup_range,
-            self.settings().run_args.logrows
-        );
+        // debug!(
+        //     "setting lookup_range to: {:?}, setting logrows to: {}",
+        //     self.settings().run_args.lookup_range,
+        //     self.settings().run_args.logrows
+        // );
 
         Ok(())
     }
@@ -1279,11 +1280,11 @@ impl GraphCircuit {
             visibility,
         );
 
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        log::trace!(
-            "witness: \n {}",
-            &witness.as_json()?.to_colored_json_auto()?
-        );
+        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        // log::trace!(
+        //     "witness: \n {}",
+        //     &witness.as_json()?.to_colored_json_auto()?
+        // );
 
         Ok(witness)
     }
@@ -1391,8 +1392,8 @@ impl Circuit<Fp> for GraphCircuit {
         let visibility = match VarVisibility::from_args(&params.run_args) {
             Ok(v) => v,
             Err(e) => {
-                log::error!("failed to create visibility: {:?}", e);
-                log::warn!("using default visibility");
+                // log::error!("failed to create visibility: {:?}", e);
+                // log::warn!("using default visibility");
                 VarVisibility::default()
             }
         };
@@ -1418,23 +1419,23 @@ impl Circuit<Fp> for GraphCircuit {
 
         let model_config = ModelConfig { base, vars };
 
-        debug!(
-            "degree: {}, log2_ceil of degrees: {:?}",
-            cs.degree(),
-            (cs.degree() as f32).log2().ceil()
-        );
+        // debug!(
+        //     "degree: {}, log2_ceil of degrees: {:?}",
+        //     cs.degree(),
+        //     (cs.degree() as f32).log2().ceil()
+        // );
 
         let circuit_size = CircuitSize::from_cs(cs, params.run_args.logrows);
 
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        debug!(
-            "circuit size: \n {}",
-            circuit_size
-                .as_json()
-                .unwrap()
-                .to_colored_json_auto()
-                .unwrap()
-        );
+        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        // debug!(
+        //     "circuit size: \n {}",
+        //     circuit_size
+        //         .as_json()
+        //         .unwrap()
+        //         .to_colored_json_auto()
+        //         .unwrap()
+        // );
 
         GraphConfig {
             model_config,
@@ -1462,7 +1463,7 @@ impl Circuit<Fp> for GraphCircuit {
             return Err(PlonkError::Synthesis);
         }
 
-        trace!("Setting input in synthesize");
+        // trace!("Setting input in synthesize");
         let input_vis = &self.settings().run_args.input_visibility;
         let output_vis = &self.settings().run_args.output_visibility;
         let mut graph_modules = GraphModules::new();
@@ -1478,7 +1479,7 @@ impl Circuit<Fp> for GraphCircuit {
             .map(|i| {
                 i.set_visibility(input_vis);
                 ValTensor::try_from(i.clone()).map_err(|e| {
-                    log::error!("failed to convert input to valtensor: {:?}", e);
+                    // log::error!("failed to convert input to valtensor: {:?}", e);
                     PlonkError::Synthesis
                 })
             })
@@ -1491,14 +1492,14 @@ impl Circuit<Fp> for GraphCircuit {
             .map(|i| {
                 i.set_visibility(output_vis);
                 ValTensor::try_from(i.clone()).map_err(|e| {
-                    log::error!("failed to convert output to valtensor: {:?}", e);
+                    // log::error!("failed to convert output to valtensor: {:?}", e);
                     PlonkError::Synthesis
                 })
             })
             .collect::<Result<Vec<ValTensor<Fp>>, PlonkError>>()?;
 
         let mut instance_offset = 0;
-        trace!("running input module layout");
+        // trace!("running input module layout");
 
         let input_visibility = &self.settings().run_args.input_visibility;
         let outlets = input_visibility.overwrites_inputs();
@@ -1534,7 +1535,7 @@ impl Circuit<Fp> for GraphCircuit {
         // now we need to assign the flattened params to the model
         let mut model = self.model().clone();
         let param_visibility = &self.settings().run_args.param_visibility;
-        trace!("running params module layout");
+        // trace!("running params module layout");
         if !self.model().get_all_params().is_empty() && param_visibility.requires_processing() {
             // now we need to flatten the params
             let consts = self.model().get_all_params();
@@ -1542,17 +1543,17 @@ impl Circuit<Fp> for GraphCircuit {
             let mut flattened_params = {
                 let mut t = Tensor::new(Some(&consts), &[consts.len()])
                     .map_err(|_| {
-                        log::error!("failed to flatten params");
+                        // log::error!("failed to flatten params");
                         PlonkError::Synthesis
                     })?
                     .combine()
                     .map_err(|_| {
-                        log::error!("failed to combine params");
+                        // log::error!("failed to combine params");
                         PlonkError::Synthesis
                     })?;
                 t.set_visibility(param_visibility);
                 vec![t.try_into().map_err(|_| {
-                    log::error!("failed to convert params to valtensor");
+                    // log::error!("failed to convert params to valtensor");
                     PlonkError::Synthesis
                 })?]
             };
@@ -1568,9 +1569,9 @@ impl Circuit<Fp> for GraphCircuit {
             )?;
 
             let shapes = self.model().const_shapes();
-            trace!("replacing processed consts");
+            // trace!("replacing processed consts");
             let split_params = split_valtensor(&flattened_params[0], shapes).map_err(|_| {
-                log::error!("failed to split params");
+                // log::error!("failed to split params");
                 PlonkError::Synthesis
             })?;
 
@@ -1580,7 +1581,7 @@ impl Circuit<Fp> for GraphCircuit {
 
         // create a new module for the model (space 2)
         layouter.assign_region(|| "_enter_module_2", |_| Ok(()))?;
-        trace!("laying out model");
+        // trace!("laying out model");
 
         let mut vars = config.model_config.vars.clone();
         vars.set_initial_instance_offset(instance_offset);
@@ -1596,10 +1597,10 @@ impl Circuit<Fp> for GraphCircuit {
                 &mut constants,
             )
             .map_err(|e| {
-                log::error!("{}", e);
+                // log::error!("{}", e);
                 PlonkError::Synthesis
             })?;
-        trace!("running output module layout");
+        // trace!("running output module layout");
 
         let output_visibility = &self.settings().run_args.output_visibility;
         let outlets = output_visibility.overwrites_inputs();

@@ -229,8 +229,8 @@ impl From<String> for Commitments {
         match value.to_lowercase().as_str() {
             "kzg" => Commitments::KZG,
             _ => {
-                log::error!("Invalid value for Commitments");
-                log::warn!("defaulting to KZG");
+                // log::error!("Invalid value for Commitments");
+                // log::warn!("defaulting to KZG");
                 Commitments::KZG
             }
         }
@@ -518,23 +518,23 @@ pub fn check_version_string_matches(artifact_version: &str) {
         || artifact_version == "source - no compatibility guaranteed"
         || artifact_version.is_empty()
     {
-        log::warn!("Artifact version is 0.0.0, skipping version check");
+        // log::warn!("Artifact version is 0.0.0, skipping version check");
         return;
     }
 
     let version = crate::version();
 
     if version == "source - no compatibility guaranteed" {
-        log::warn!("Compiled source version is not guaranteed to match artifact version");
+        // log::warn!("Compiled source version is not guaranteed to match artifact version");
         return;
     }
 
     if version != artifact_version {
-        log::warn!(
-            "Version mismatch: CLI version is {} but artifact version is {}",
-            version,
-            artifact_version
-        );
+        // log::warn!(
+        //     "Version mismatch: CLI version is {} but artifact version is {}",
+        //     version,
+        //     artifact_version
+        // );
     }
 }
 

@@ -173,10 +173,10 @@ async fn gen_witness_and_prove_with_preloaded_data(
     use halo2curves::bn256::Bn256;
     use instant::Instant;
     
-    let total_start_time = Instant::now();
+    // let total_start_time = Instant::now();
     let witness_start_time = Instant::now();
     
-    info!("Generating witness and proof with preloaded data from file: {:?}", data_path);
+    // info!("Generating witness and proof with preloaded data from file: {:?}", data_path);
     
     // Load input data from file
     let graph_data = GraphData::from_path(data_path)?;
@@ -297,10 +297,10 @@ async fn gen_witness_and_prove_with_preloaded_data(
     snark.save(&proof_path)?;
     
     let proof_elapsed = proof_start_time.elapsed();
-    let total_elapsed = total_start_time.elapsed();
+    // let total_elapsed = total_start_time.elapsed();
     
     info!("Proof generation completed in {:?}", proof_elapsed);
-    info!("Total witness + proof generation completed in {:?}", total_elapsed);
+    // info!("Total witness + proof generation completed in {:?}", total_elapsed);
     
     Ok((witness, snark))
 }

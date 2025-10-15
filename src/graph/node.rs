@@ -38,8 +38,8 @@ use crate::tensor::TensorError;
 use halo2curves::bn256::Fr as Fp;
 
 // Import logging for EZKL
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use log::trace;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use log::trace;
 
 // Import serialization traits
 use serde::Deserialize;
@@ -460,8 +460,8 @@ impl From<Box<dyn Op<Fp>>> for SupportedOp {
             return SupportedOp::RebaseScale(op.clone());
         };
 
-        log::error!("Unsupported op type");
-        log::warn!("defaulting to Unknown");
+        // log::error!("Unsupported op type");
+        // log::warn!("defaulting to Unknown");
         SupportedOp::Unknown(Unknown {})
     }
 }
@@ -592,8 +592,8 @@ impl Node {
         symbol_values: &SymbolValues,
         run_args: &crate::RunArgs,
     ) -> Result<Self, GraphError> {
-        trace!("Create {:?}", node);
-        trace!("Create op {:?}", node.op);
+        // trace!("Create {:?}", node);
+        // trace!("Create op {:?}", node.op);
 
         let num_uses = std::cmp::max(
             node.outputs

@@ -5,7 +5,7 @@ use halo2_proofs::{
     plonk::{ConstraintSystem, Constraints, Expression, Selector, TableColumn},
     poly::Rotation,
 };
-use log::debug;
+// use log::debug;
 use serde::{Deserialize, Serialize};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tosubcommand::ToFlags;
@@ -273,18 +273,18 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
         let mut nonaccum_selectors = BTreeMap::new();
         let mut accum_selectors = BTreeMap::new();
 
-        if inputs[0].num_cols() != inputs[1].num_cols() {
-            log::warn!("input shapes do not match");
-        }
-        if inputs[0].num_cols() != output.num_cols() {
-            log::warn!("input and output shapes do not match");
-        }
-        if inputs[0].num_inner_cols() != inputs[1].num_inner_cols() {
-            log::warn!("input number of inner columns do not match");
-        }
-        if inputs[0].num_inner_cols() != output.num_inner_cols() {
-            log::warn!("input and output number of inner columns do not match");
-        }
+        // if inputs[0].num_cols() != inputs[1].num_cols() {
+        //     log::warn!("input shapes do not match");
+        // }
+        // if inputs[0].num_cols() != output.num_cols() {
+        //     log::warn!("input and output shapes do not match");
+        // }
+        // if inputs[0].num_inner_cols() != inputs[1].num_inner_cols() {
+        //     log::warn!("input number of inner columns do not match");
+        // }
+        // if inputs[0].num_inner_cols() != output.num_inner_cols() {
+        //     log::warn!("input and output number of inner columns do not match");
+        // }
 
         for i in 0..output.num_blocks() {
             for j in 0..output.num_inner_cols() {
@@ -480,12 +480,12 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
 
                         let (default_x, default_y) = table.get_first_element(col_idx);
 
-                        log::trace!("---------------- col {:?} ------------------", col_idx,);
-                        log::trace!("expr: {:?}", col_expr,);
-                        log::trace!("multiplier: {:?}", multiplier);
-                        log::trace!("not_expr: {:?}", not_expr);
-                        log::trace!("default x: {:?}", default_x);
-                        log::trace!("default y: {:?}", default_y);
+                        // log::trace!("---------------- col {:?} ------------------", col_idx,);
+                        // log::trace!("expr: {:?}", col_expr,);
+                        // log::trace!("multiplier: {:?}", multiplier);
+                        // log::trace!("not_expr: {:?}", not_expr);
+                        // log::trace!("default x: {:?}", default_x);
+                        // log::trace!("default y: {:?}", default_y);
 
                         res.extend([
                             (
@@ -544,15 +544,15 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
         }
         // if we haven't previously initialized the input/output, do so now
         if let VarTensor::Empty = self.static_lookups.input {
-            debug!("assigning lookup input");
+            // debug!("assigning lookup input");
             self.static_lookups.input = input.clone();
         }
         if let VarTensor::Empty = self.static_lookups.output {
-            debug!("assigning lookup output");
+            // debug!("assigning lookup output");
             self.static_lookups.output = output.clone();
         }
         if let VarTensor::Empty = self.static_lookups.index {
-            debug!("assigning lookup index");
+            // debug!("assigning lookup index");
             self.static_lookups.index = index.clone();
         }
         Ok(())
@@ -646,11 +646,11 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
 
         // if we haven't previously initialized the input/output, do so now
         if self.dynamic_lookups.tables.is_empty() {
-            debug!("assigning dynamic lookup table");
+            // debug!("assigning dynamic lookup table");
             self.dynamic_lookups.tables = tables.to_vec();
         }
         if self.dynamic_lookups.inputs.is_empty() {
-            debug!("assigning dynamic lookup input");
+            // debug!("assigning dynamic lookup input");
             self.dynamic_lookups.inputs = lookups.to_vec();
         }
 
@@ -744,11 +744,11 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
 
         // if we haven't previously initialized the input/output, do so now
         if self.shuffles.outputs.is_empty() {
-            debug!("assigning shuffles output");
+            // debug!("assigning shuffles output");
             self.shuffles.outputs = outputs.to_vec();
         }
         if self.shuffles.inputs.is_empty() {
-            debug!("assigning shuffles input");
+            // debug!("assigning shuffles input");
             self.shuffles.inputs = inputs.to_vec();
         }
 
@@ -830,11 +830,11 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
                             *input_col,
                         )]);
 
-                        log::trace!("---------------- col {:?} ------------------", col_idx,);
-                        log::trace!("expr: {:?}", col_expr,);
-                        log::trace!("multiplier: {:?}", multiplier);
-                        log::trace!("not_expr: {:?}", not_expr);
-                        log::trace!("default x: {:?}", default_x);
+                        // log::trace!("---------------- col {:?} ------------------", col_idx,);
+                        // log::trace!("expr: {:?}", col_expr,);
+                        // log::trace!("multiplier: {:?}", multiplier);
+                        // log::trace!("not_expr: {:?}", not_expr);
+                        // log::trace!("default x: {:?}", default_x);
 
                         res
                     });
@@ -880,12 +880,12 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
         }
         // if we haven't previously initialized the input/output, do so now
         if let VarTensor::Empty = self.range_checks.input {
-            debug!("assigning range check input");
+            // debug!("assigning range check input");
             self.range_checks.input = input.clone();
         }
 
         if let VarTensor::Empty = self.range_checks.index {
-            debug!("assigning range check index");
+            // debug!("assigning range check index");
             self.range_checks.index = index.clone();
         }
 
@@ -896,10 +896,10 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
     pub fn layout_tables(&mut self, layouter: &mut impl Layouter<F>) -> Result<(), CircuitError> {
         for (i, table) in self.static_lookups.tables.values_mut().enumerate() {
             if !table.is_assigned {
-                debug!(
-                    "laying out table for {}",
-                    crate::circuit::ops::Op::<F>::as_string(&table.nonlinearity)
-                );
+                // debug!(
+                //     "laying out table for {}",
+                //     crate::circuit::ops::Op::<F>::as_string(&table.nonlinearity)
+                // );
                 if i == 0 {
                     table.layout(layouter, false)?;
                 } else {
@@ -917,7 +917,7 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
     ) -> Result<(), CircuitError> {
         for range_check in self.range_checks.ranges.values_mut() {
             if !range_check.is_assigned {
-                debug!("laying out range check for {:?}", range_check.range);
+                // debug!("laying out range check for {:?}", range_check.range);
                 range_check.layout(layouter)?;
             }
         }

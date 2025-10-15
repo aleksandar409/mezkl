@@ -3,8 +3,8 @@ use crate::{
     fieldutils::IntegerRep,
     tensor::{Tensor, TensorType, ValTensor, ValType, VarTensor},
 };
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use colored::Colorize;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use colored::Colorize;
 use halo2_proofs::{
     circuit::Region,
     plonk::{Error, Selector},
@@ -202,18 +202,18 @@ impl<'a, F: PrimeField + TensorType + PartialOrd + std::hash::Hash> RegionCtx<'a
     #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
     ///
     pub fn debug_report(&self) {
-        log::debug!(
-            "(rows={}, coord={}, constants={}, max_lookup_inputs={}, min_lookup_inputs={}, max_range_size={}, dynamic_lookup_col_coord={}, shuffle_col_coord={}, max_dynamic_input_len={})",
-            self.row().to_string().blue(),
-            self.linear_coord().to_string().yellow(),
-            self.total_constants().to_string().red(),
-            self.max_lookup_inputs().to_string().green(),
-            self.min_lookup_inputs().to_string().green(),
-            self.max_range_size().to_string().green(),
-            self.dynamic_lookup_col_coord().to_string().green(),
-            self.shuffle_col_coord().to_string().green(),
-            self.max_dynamic_input_len().to_string().green()
-        );
+        // log::debug!(
+        //     "(rows={}, coord={}, constants={}, max_lookup_inputs={}, min_lookup_inputs={}, max_range_size={}, dynamic_lookup_col_coord={}, shuffle_col_coord={}, max_dynamic_input_len={})",
+        //     self.row().to_string().blue(),
+        //     self.linear_coord().to_string().yellow(),
+        //     self.total_constants().to_string().red(),
+        //     self.max_lookup_inputs().to_string().green(),
+        //     self.min_lookup_inputs().to_string().green(),
+        //     self.max_range_size().to_string().green(),
+        //     self.dynamic_lookup_col_coord().to_string().green(),
+        //     self.shuffle_col_coord().to_string().green(),
+        //     self.max_dynamic_input_len().to_string().green()
+        // );
     }
 
     ///

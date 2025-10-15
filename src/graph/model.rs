@@ -22,8 +22,8 @@ use halo2curves::bn256::Fr as Fp;
 
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use super::input::GraphData;
-#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-use colored::Colorize;
+// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+// use colored::Colorize;
 use halo2_proofs::{
     circuit::{Layouter, Value},
     plonk::ConstraintSystem,
@@ -31,7 +31,7 @@ use halo2_proofs::{
 use halo2curves::ff::Field;
 use itertools::Itertools;
 use log::error;
-use log::{debug, /*info, */trace};
+// use log::{debug, /*info, */trace};
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -534,7 +534,7 @@ impl Model {
     /// Invalidates the circuit cache when model changes
     pub fn invalidate_cache(&mut self) {
         self.circuit_cache.is_valid = false;
-        debug!("Circuit cache invalidated");
+        // debug!("Circuit cache invalidated");
     }
 
     /// Creates a `Model` from a specified path to an Onnx file.
@@ -553,7 +553,7 @@ impl Model {
             circuit_cache: CircuitStructureCache::new(),
         };
 
-        debug!("\n {}", om.table_nodes());
+        // debug!("\n {}", om.table_nodes());
 
         Ok(om)
     }
@@ -602,13 +602,13 @@ impl Model {
         check_mode: CheckMode,
     ) -> Result<GraphSettings, GraphError> {
         let instance_shapes = self.instance_shapes()?;
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        debug!(
-            "{} {} {}",
-            "model has".blue(),
-            instance_shapes.len().to_string().blue(),
-            "instances".blue()
-        );
+        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        // debug!(
+        //     "{} {} {}",
+        //     "model has".blue(),
+        //     instance_shapes.len().to_string().blue(),
+        //     "instances".blue()
+        // );
 
         let inputs: Vec<ValTensor<Fp>> = self
             .graph
@@ -742,7 +742,7 @@ impl Model {
         for (symbol, value) in variables.iter() {
             let symbol = model.symbols.sym(symbol);
             symbol_values = symbol_values.with(&symbol, *value as i64);
-            debug!("set {} to {}", symbol, value);
+            // debug!("set {} to {}", symbol, value);
         }
 
         // Note: do not optimize the model, as the layout will depend on underlying hardware
@@ -765,7 +765,7 @@ impl Model {
         run_args: &RunArgs,
         visibility: &VarVisibility,
     ) -> Result<ParsedNodes, GraphError> {
-        let start_time = instant::Instant::now();
+        // let start_time = instant::Instant::now();
 
         let (model, symbol_values) = Self::load_onnx_using_tract(reader, &run_args.variables)?;
 
@@ -780,7 +780,7 @@ impl Model {
             None,
         )?;
 
-        debug!("\n {}", model);
+        // debug!("\n {}", model);
 
         let parsed_nodes = ParsedNodes {
             nodes,
@@ -793,8 +793,8 @@ impl Model {
                 .collect::<Result<Vec<_>, GraphError>>()?,
         };
 
-        let duration = start_time.elapsed();
-        trace!("model loading took: {:?}", duration);
+        // let duration = start_time.elapsed();
+        // trace!("model loading took: {:?}", duration);
 
         Ok(parsed_nodes)
     }
@@ -1109,7 +1109,7 @@ impl Model {
         vars: &ModelVars<Fp>,
         settings: &GraphSettings,
     ) -> Result<PolyConfig<Fp>, GraphError> {
-        debug!("configuring model");
+        // debug!("configuring model");
 
         let lookup_range = settings.run_args.lookup_range;
         let logrows = settings.run_args.logrows as usize;
@@ -1185,7 +1185,7 @@ impl Model {
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
         // info!("model layout...");
 
-        let start_time = instant::Instant::now();
+        // let start_time = instant::Instant::now();
 
         let mut results = BTreeMap::<usize, Vec<ValTensor<Fp>>>::new();
 
@@ -1273,8 +1273,8 @@ impl Model {
                     })?;
                 }
                 // Then number of columns in the circuits
-                #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-                thread_safe_region.debug_report();
+                // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+                // thread_safe_region.debug_report();
 
                 *constants = thread_safe_region.assigned_constants().clone();
 
@@ -1282,8 +1282,8 @@ impl Model {
             },
         )?;
 
-        let duration = start_time.elapsed();
-        trace!("model layout took: {:?}", duration);
+        // let duration = start_time.elapsed();
+        // trace!("model layout took: {:?}", duration);
 
         Ok(outputs)
     }
@@ -1318,8 +1318,8 @@ impl Model {
             let idx = idx; // Ensure idx is usize, not &usize
             // debug!("laying out {}: {}", idx, node.as_str(),);
             // Then number of columns in the circuits
-            #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-            region.debug_report();
+            // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+            // region.debug_report();
             // trace!("input indices: {:?}", node.inputs());
             // trace!("output scales: {:?}", node.out_scales());
             // trace!(
@@ -1395,10 +1395,10 @@ impl Model {
                     let input_dims = values.iter().map(|inp| inp.dims());
                     let num_iter = number_of_iterations(&input_mappings, input_dims.collect());
 
-                    debug!(
-                        "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
-                        num_iter, inputs, model.graph.inputs, model.graph.outputs
-                    );
+                    // debug!(
+                    //     "{} iteration(s) in a subgraph with inputs {:?}, sources {:?}, and outputs {:?}",
+                    //     num_iter, inputs, model.graph.inputs, model.graph.outputs
+                    // );
 
                     let mut full_results: Vec<ValTensor<Fp>> = vec![];
 
@@ -1528,9 +1528,9 @@ impl Model {
         inputs: &[ValTensor<Fp>],
         region_settings: RegionSettings,
     ) -> Result<DummyPassRes, GraphError> {
-        debug!("calculating num of constraints using dummy model layout...");
+        // debug!("calculating num of constraints using dummy model layout...");
 
-        let start_time = instant::Instant::now();
+        // let start_time = instant::Instant::now();
 
         let mut results = BTreeMap::<usize, Vec<ValTensor<Fp>>>::new();
 
@@ -1581,12 +1581,12 @@ impl Model {
             }
         }
 
-        let duration = start_time.elapsed();
-        trace!("dummy model layout took: {:?}", duration);
+        // let duration = start_time.elapsed();
+        // trace!("dummy model layout took: {:?}", duration);
 
         // Then number of columns in the circuits
-        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        region.debug_report();
+        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        // region.debug_report();
 
         let outputs = outputs
             .iter()
