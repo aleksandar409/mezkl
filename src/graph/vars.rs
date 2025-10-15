@@ -7,10 +7,6 @@ use halo2_proofs::plonk::{Column, ConstraintSystem, Instance};
 use halo2curves::ff::PrimeField;
 use itertools::Itertools;
 use log::debug;
-#[cfg(feature = "python-bindings")]
-use pyo3::{
-    exceptions::PyValueError, FromPyObject, IntoPy, PyObject, PyResult, Python, ToPyObject,
-};
 use serde::{Deserialize, Serialize};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tosubcommand::ToFlags;
@@ -106,72 +102,6 @@ impl<'a> From<&'a str> for Visibility {
     }
 }
 
-#[cfg(feature = "python-bindings")]
-impl IntoPy<PyObject> for Visibility {
-    /// Converts Visibility to Python object
-    fn into_py(self, py: Python) -> PyObject {
-        match self {
-            Visibility::Private => "private".to_object(py),
-            Visibility::Public => "public".to_object(py),
-            Visibility::Fixed => "fixed".to_object(py),
-            Visibility::KZGCommit => "polycommit".to_object(py),
-            Visibility::Hashed {
-                hash_is_public,
-                outlets,
-            } => {
-                if hash_is_public {
-                    "hashed/public".to_object(py)
-                } else {
-                    let outlets = outlets
-                        .iter()
-                        .map(|o| o.to_string())
-                        .collect_vec()
-                        .join(",");
-                    format!("hashed/private/{}", outlets).to_object(py)
-                }
-            }
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-impl<'source> FromPyObject<'source> for Visibility {
-    /// Extracts Visibility from Python object
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> PyResult<Self> {
-        let strval = String::extract_bound(ob)?;
-        let strval = strval.as_str();
-
-        if strval.contains("hashed/private") {
-            let (_, outlets) = strval.split_at(strval.rfind('/').unwrap());
-            let outlets = outlets
-                .trim_start_matches('/')
-                .split(',')
-                .map(|s| s.parse::<usize>().unwrap())
-                .collect_vec();
-
-            return Ok(Visibility::Hashed {
-                hash_is_public: false,
-                outlets,
-            });
-        }
-
-        match strval.to_lowercase().as_str() {
-            "private" => Ok(Visibility::Private),
-            "public" => Ok(Visibility::Public),
-            "polycommit" => Ok(Visibility::KZGCommit),
-            "hashed" => Ok(Visibility::Hashed {
-                hash_is_public: true,
-                outlets: vec![],
-            }),
-            "hashed/public" => Ok(Visibility::Hashed {
-                hash_is_public: true,
-                outlets: vec![],
-            }),
-            "fixed" => Ok(Visibility::Fixed),
-            _ => Err(PyValueError::new_err("Invalid value for Visibility")),
-        }
-    }
-}
 
 impl Visibility {
     /// Returns true if visibility is Fixed

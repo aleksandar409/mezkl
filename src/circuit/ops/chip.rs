@@ -6,12 +6,6 @@ use halo2_proofs::{
     poly::Rotation,
 };
 use log::debug;
-#[cfg(feature = "python-bindings")]
-use pyo3::{
-    conversion::{FromPyObject, IntoPy},
-    exceptions::PyValueError,
-    prelude::*,
-};
 use serde::{Deserialize, Serialize};
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use tosubcommand::ToFlags;
@@ -80,30 +74,6 @@ impl CheckMode {
         match self {
             CheckMode::SAFE => true,
             CheckMode::UNSAFE => false,
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Converts CheckMode into a PyObject (Required for CheckMode to be compatible with Python)
-impl IntoPy<PyObject> for CheckMode {
-    fn into_py(self, py: Python) -> PyObject {
-        match self {
-            CheckMode::SAFE => "safe".to_object(py),
-            CheckMode::UNSAFE => "unsafe".to_object(py),
-        }
-    }
-}
-
-#[cfg(feature = "python-bindings")]
-/// Obtains CheckMode from PyObject (Required for CheckMode to be compatible with Python)
-impl<'source> FromPyObject<'source> for CheckMode {
-    fn extract_bound(ob: &pyo3::Bound<'source, pyo3::PyAny>) -> PyResult<Self> {
-        let trystr = String::extract_bound(ob)?;
-        match trystr.to_lowercase().as_str() {
-            "safe" => Ok(CheckMode::SAFE),
-            "unsafe" => Ok(CheckMode::UNSAFE),
-            _ => Err(PyValueError::new_err("Invalid value for CheckMode")),
         }
     }
 }

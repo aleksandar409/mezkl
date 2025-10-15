@@ -2,10 +2,8 @@ use crate::pfsys::{load_pk, TranscriptType, ProofType, StrategyType, create_proo
 use crate::pfsys::evm::aggregation_kzg::PoseidonTranscript;
 use crate::graph::{GraphCircuit, GraphWitness};
 use crate::circuit::CheckMode;
-use crate::Commitments;
 use crate::pfsys::Snark;
-use halo2curves::bn256::{Bn256, Fr, G1Affine};
-use halo2_proofs::poly::kzg::commitment::KZGCommitmentScheme;
+use halo2curves::bn256::{Fr, G1Affine};
 use halo2_proofs::poly::kzg::multiopen::{ProverSHPLONK, VerifierSHPLONK};
 use halo2_proofs::poly::kzg::strategy::{SingleStrategy as KZGSingleStrategy, AccumulatorStrategy as KZGAccumulatorStrategy};
 // use halo2_proofs::poly::commitment::Params;//0912
@@ -25,7 +23,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::Semaphore;
 use tower_http::cors::CorsLayer;
-use log::{info, error, warn};
+use log::{info, error};
 use dirs;
 use tokio::net::TcpListener;
 
@@ -211,10 +209,6 @@ async fn gen_witness_and_prove_with_preloaded_data(
                     region_settings,
                 )?
             }
-            Commitments::IPA => {
-                // For IPA, we would need IPA SRS parameters
-                return Err("IPA commitment scheme not supported in preloaded witness mode".into());
-            }
         }
     } else {
         circuit_clone.forward::<KZGCommitmentScheme<Bn256>>(
@@ -294,10 +288,6 @@ async fn gen_witness_and_prove_with_preloaded_data(
                     )
                 }
             }
-        }
-        Commitments::IPA => {
-            // For IPA, we would need to handle this case if needed
-            return Err("IPA commitment scheme not supported in preloaded witness+prove mode".into());
         }
     }?;
 
