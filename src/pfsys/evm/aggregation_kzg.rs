@@ -199,21 +199,21 @@ impl AggregationConfig {
         let range_config =
             RangeChip::<F>::configure(meta, &main_gate_config, composition_bits, overflow_bits);
 
-        // #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-        // {
-        //     let circuit_size = CircuitSize::from_cs(meta, 23);
+        #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+        {
+            let circuit_size = CircuitSize::from_cs(meta, 23);
 
-        //     // not wasm
+            // not wasm
 
-        //     // debug!(
-        //     //     "circuit size: \n {}",
-        //     //     circuit_size
-        //     //         .as_json()
-        //     //         .unwrap()
-        //     //         .to_colored_json_auto()
-        //     //         .unwrap()
-        //     // );
-        // }
+            // debug!(
+            //     "circuit size: \n {}",
+            //     circuit_size
+            //         .as_json()
+            //         .unwrap()
+            //         .to_colored_json_auto()
+            //         .unwrap()
+            // );
+        }
 
         AggregationConfig {
             main_gate_config,

@@ -218,13 +218,13 @@ impl<'a, F: Field, CS: Assignment<F> + 'a + SyncDeps> Layouter<F> for ModuleLayo
 
         // trace!("region {} assigned", region_index);
         // trace!("total_constants: {:?}", self.total_constants);
-        // let max_row_index = self
-        //     .columns
-        //     .iter()
-        //     .filter(|((module, _), _)| *module == self.current_module)
-        //     .map(|(_, row)| *row)
-        //     .max()
-        //     .unwrap_or(0);
+        let max_row_index = self
+            .columns
+            .iter()
+            .filter(|((module, _), _)| *module == self.current_module)
+            .map(|(_, row)| *row)
+            .max()
+            .unwrap_or(0);
         // trace!("max_row_index: {:?}", max_row_index);
 
         Ok(result)

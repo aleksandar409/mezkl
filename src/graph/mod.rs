@@ -604,10 +604,10 @@ impl GraphCircuit {
         })?;
         
         // Get file metadata to log file size
-        // let metadata = f.metadata().map_err(|e| {
-        //     // log::error!("Failed to get metadata for file {}: {}", path.display(), e);
-        //     GraphError::ReadWriteFileError(path.display().to_string(), e.to_string())
-        // })?;
+        let metadata = f.metadata().map_err(|e| {
+            log::error!("Failed to get metadata for file {}: {}", path.display(), e);
+            GraphError::ReadWriteFileError(path.display().to_string(), e.to_string())
+        })?;
         // log::info!("File size: {} bytes", metadata.len());
         
         let reader = std::io::BufReader::with_capacity(*EZKL_BUF_CAPACITY, f);
@@ -618,35 +618,35 @@ impl GraphCircuit {
             // log::error!("Bincode deserialization failed: {}", e);
             // log::error!("Error type: {:?}", std::any::type_name_of_val(&e));
             // Log the specific bincode error kind
-            // match &*e {
-            //     bincode::ErrorKind::Io(io_err) => {
-            //         log::error!("Underlying IO error: {}", io_err);
-            //     }
-            //     bincode::ErrorKind::InvalidUtf8Encoding(utf8_err) => {
-            //         log::error!("Invalid UTF-8 encoding: {}", utf8_err);
-            //     }
-            //     bincode::ErrorKind::InvalidBoolEncoding(val) => {
-            //         log::error!("Invalid bool encoding: {}", val);
-            //     }
-            //     bincode::ErrorKind::InvalidCharEncoding => {
-            //         log::error!("Invalid char encoding");
-            //     }
-            //     bincode::ErrorKind::InvalidTagEncoding(tag) => {
-            //         log::error!("Invalid tag encoding: {}", tag);
-            //     }
-            //     bincode::ErrorKind::DeserializeAnyNotSupported => {
-            //         log::error!("DeserializeAny not supported");
-            //     }
-            //     bincode::ErrorKind::SizeLimit => {
-            //         log::error!("Size limit exceeded");
-            //     }
-            //     bincode::ErrorKind::SequenceMustHaveLength => {
-            //         log::error!("Sequence must have length");
-            //     }
-            //     bincode::ErrorKind::Custom(msg) => {
-            //         log::error!("Custom bincode error: {}", msg);
-            //     }
-            // }
+            match &*e {
+                bincode::ErrorKind::Io(io_err) => {
+                    log::error!("Underlying IO error: {}", io_err);
+                }
+                bincode::ErrorKind::InvalidUtf8Encoding(utf8_err) => {
+                    log::error!("Invalid UTF-8 encoding: {}", utf8_err);
+                }
+                bincode::ErrorKind::InvalidBoolEncoding(val) => {
+                    log::error!("Invalid bool encoding: {}", val);
+                }
+                bincode::ErrorKind::InvalidCharEncoding => {
+                    log::error!("Invalid char encoding");
+                }
+                bincode::ErrorKind::InvalidTagEncoding(tag) => {
+                    log::error!("Invalid tag encoding: {}", tag);
+                }
+                bincode::ErrorKind::DeserializeAnyNotSupported => {
+                    log::error!("DeserializeAny not supported");
+                }
+                bincode::ErrorKind::SizeLimit => {
+                    log::error!("Size limit exceeded");
+                }
+                bincode::ErrorKind::SequenceMustHaveLength => {
+                    log::error!("Sequence must have length");
+                }
+                bincode::ErrorKind::Custom(msg) => {
+                    log::error!("Custom bincode error: {}", msg);
+                }
+            }
             e
         })?;
         // log::info!("Bincode deserialization completed successfully");

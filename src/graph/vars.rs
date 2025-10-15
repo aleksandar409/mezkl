@@ -387,8 +387,8 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> ModelVars<F> {
         //     num_inner_cols
         // );
 
-        // let num_const_cols =
-        //     VarTensor::constant_cols(cs, logrows, num_constants, module_requires_fixed);
+        let num_const_cols =
+            VarTensor::constant_cols(cs, logrows, num_constants, module_requires_fixed);
         // debug!("model uses {} fixed columns", num_const_cols);
 
         ModelVars {
