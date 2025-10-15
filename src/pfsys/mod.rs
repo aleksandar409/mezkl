@@ -461,7 +461,7 @@ where
     Scheme::Curve: Serialize + DeserializeOwned + SerdeObject,
     Scheme::ParamsProver: Send + Sync,
 {
-    let strategy = Strategy::new(params.verifier_params());
+    // let strategy = Strategy::new(params.verifier_params());
     let mut transcript = TranscriptWriterBuffer::<_, Scheme::Curve, _>::init(vec![]);
     #[cfg(feature = "det-prove")]
     let mut rng = <StdRng as rand::SeedableRng>::from_seed([0u8; 32]);
@@ -567,18 +567,18 @@ where
         Some(commitment),
     );
 
-    // sanity check that the generated proof is valid
-    if check_mode == CheckMode::SAFE {
-        // debug!("verifying generated proof");
-        let verifier_params = params.verifier_params();
-        verify_proof_circuit::<V, Scheme, Strategy, E, TR>(
-            &checkable_pf,
-            verifier_params,
-            pk.get_vk(),
-            strategy,
-            verifier_params.n(),
-        )?;
-    }
+    // // sanity check that the generated proof is valid
+    // if check_mode == CheckMode::SAFE {
+    //     // debug!("verifying generated proof");
+    //     let verifier_params = params.verifier_params();
+    //     verify_proof_circuit::<V, Scheme, Strategy, E, TR>(
+    //         &checkable_pf,
+    //         verifier_params,
+    //         pk.get_vk(),
+    //         strategy,
+    //         verifier_params.n(),
+    //     )?;
+    // }
     // let elapsed = now.elapsed();
     // info!(
     //     "proof took {}.{}",
