@@ -359,8 +359,8 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> ModelVars<F> {
         let logrows = params.run_args.logrows as usize;
         let var_len = params.total_assignments;
         let num_inner_cols = params.run_args.num_inner_cols;
-        // let num_constants = params.total_const_size;
-        // let module_requires_fixed = params.module_requires_fixed();
+        let num_constants = params.total_const_size;
+        let module_requires_fixed = params.module_requires_fixed();
         let requires_dynamic_lookup = params.requires_dynamic_lookup();
         let requires_shuffle = params.requires_shuffle();
         let dynamic_lookup_and_shuffle_size = params.dynamic_lookup_and_shuffle_col_size();
