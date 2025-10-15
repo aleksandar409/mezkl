@@ -3,8 +3,8 @@ use crate::{
     fieldutils::IntegerRep,
     tensor::{Tensor, TensorType, ValTensor, ValType, VarTensor},
 };
-// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-// use colored::Colorize;
+#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+use colored::Colorize;
 use halo2_proofs::{
     circuit::Region,
     plonk::{Error, Selector},

@@ -14,8 +14,8 @@ pub mod vars;
 /// errors for the graph
 pub mod errors;
 
-// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-// use colored_json::ToColoredJson;
+#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+use colored_json::ToColoredJson;
 #[cfg(all(not(not(feature = "ezkl")), unix))]
 use gag::Gag;
 use halo2_proofs::plonk::VerifyingKey;

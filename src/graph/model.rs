@@ -22,8 +22,8 @@ use halo2curves::bn256::Fr as Fp;
 
 #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
 use super::input::GraphData;
-// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-// use colored::Colorize;
+#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+use colored::Colorize;
 use halo2_proofs::{
     circuit::{Layouter, Value},
     plonk::ConstraintSystem,

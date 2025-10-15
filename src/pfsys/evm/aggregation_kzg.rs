@@ -1,8 +1,8 @@
-// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-// use crate::graph::CircuitSize;
+#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+use crate::graph::CircuitSize;
 use crate::pfsys::{Snark, SnarkWitness};
-// #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
-// use colored_json::ToColoredJson;
+#[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
+use colored_json::ToColoredJson;
 use halo2_proofs::circuit::AssignedCell;
 use halo2_proofs::plonk::{self};
 use halo2_proofs::{
