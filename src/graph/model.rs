@@ -1504,6 +1504,9 @@ impl Model {
             self.circuit_cache.is_valid = true;
             // debug!("Circuit structure cached for future optimization");
         }
+        
+        // Log summary of PolyOp performance
+        debug!("[LAYOUT_SUMMARY] Completed layout of {} nodes", self.graph.nodes.len());
 
         let output_nodes = self.graph.outputs.iter();
         // debug!(

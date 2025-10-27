@@ -6,6 +6,8 @@ use crate::{
     tensor::{self, Tensor, TensorError},
     tensor::{DataFormat, KernelFormat},
 };
+use log::{debug, info};
+use std::time::Instant;
 
 use super::{base::BaseOp, *};
 
@@ -205,7 +207,15 @@ impl<
         region: &mut RegionCtx<F>,
         values: &[ValTensor<F>],
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
-        Ok(Some(match self {
+        log::info!(" poly: start layouting op: {:?}", self);
+        let start_time = Instant::now();
+        let op_name = format!("{:?}", self);
+        
+        // Calculate input tensor sizes for context
+        let input_sizes: Vec<usize> = values.iter().map(|v| v.len()).collect();
+        let total_input_elements: usize = input_sizes.iter().sum();
+        
+        let result = Ok(Some(match self {
             PolyOp::Abs => layouts::abs(config, region, values[..].try_into()?)?,
             PolyOp::Sign => layouts::sign(config, region, values[..].try_into()?)?,
             PolyOp::LeakyReLU { slope, scale } => {
@@ -358,7 +368,22 @@ impl<
             PolyOp::Trilu { upper, k } => {
                 layouts::trilu(config, region, values[..].try_into()?, k, upper)?
             }
-        }))
+        }));
+        
+        // Log timing information
+        let duration = start_time.elapsed();
+        let duration_ms = duration.as_secs_f64() * 1000.0;
+        
+        // Log detailed timing for operations that take significant time
+        if duration_ms > 1.0 {
+            info!("[POLY_OP] {} took {:.3}ms (inputs: {:?}, total_elements: {})", 
+                  op_name, duration_ms, input_sizes, total_input_elements);
+        } else if duration_ms > 0.1 {
+            debug!("[POLY_OP] {} took {:.3}ms (inputs: {:?}, total_elements: {})", 
+                   op_name, duration_ms, input_sizes, total_input_elements);
+        }
+        
+        result
     }
 
     fn out_scale(&self, in_scales: Vec<crate::Scale>) -> Result<crate::Scale, CircuitError> {

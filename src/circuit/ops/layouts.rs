@@ -13,6 +13,9 @@ use maybe_rayon::{
     prelude::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator},
 };
 
+#[cfg(feature = "gpu-accelerated")]
+use icicle_core::circuit_elementwise::{CircuitElementwiseOps, CircuitElementwiseConfig};
+
 use self::tensor::{create_constant_tensor, create_zero_tensor};
 
 use super::{chip::BaseConfig, region::RegionCtx};
@@ -2903,6 +2906,15 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     values: &[ValTensor<F>; 2],
     op: BaseOp,
 ) -> Result<ValTensor<F>, CircuitError> {
+    // Use GPU acceleration if available and tensor is large enough
+    #[cfg(feature = "gpu-accelerated")]
+    {
+        if values[0].len() > 1000 {
+            return pairwise_gpu(config, region, values, op);
+        }
+    }
+    
+    // Original CPU implementation
     // time to calculate the value of the output
     let global_start = instant::Instant::now();
 
@@ -2969,6 +2981,107 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
         "pairwise {} layout took {:?}, row: {}",
         op.as_str(),
         end,
+        region.row()
+    );
+    trace!("----------------------------");
+
+    Ok(output)
+}
+
+/// GPU-accelerated pairwise operation for large tensors
+#[cfg(feature = "gpu-accelerated")]
+pub(crate) fn pairwise_gpu<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
+    config: &BaseConfig<F>,
+    region: &mut RegionCtx<F>,
+    values: &[ValTensor<F>; 2],
+    op: BaseOp,
+) -> Result<ValTensor<F>, CircuitError> {
+    let global_start = instant::Instant::now();
+
+    let (mut lhs, mut rhs) = (values[0].clone(), values[1].clone());
+
+    let broadcasted_shape = get_broadcasted_shape(lhs.dims(), rhs.dims())?;
+
+    lhs.expand(&broadcasted_shape)?;
+    rhs.expand(&broadcasted_shape)?;
+
+    if lhs.len() != rhs.len() {
+        return Err(CircuitError::DimMismatch(format!(
+            "pairwise {} layout",
+            op.as_str()
+        )));
+    }
+
+    // Use GPU acceleration for large tensors (threshold: 1000 elements)
+    let use_gpu = lhs.len() > 1000;
+    
+    let op_result = if use_gpu {
+        // GPU-accelerated computation
+        let gpu_config = CircuitElementwiseConfig::default();
+        
+        // Convert ValTensor to field elements for GPU processing
+        let lhs_values: Vec<F> = lhs.get_felt_evals()?.iter().map(|&x| x).collect();
+        let rhs_values: Vec<F> = rhs.get_felt_evals()?.iter().map(|&x| x).collect();
+        
+        let gpu_result = match op {
+            BaseOp::Add => CircuitElementwiseOps::add(&lhs_values, &rhs_values, gpu_config)?,
+            BaseOp::Sub => CircuitElementwiseOps::sub(&lhs_values, &rhs_values, gpu_config)?,
+            BaseOp::Mult => CircuitElementwiseOps::mult(&lhs_values, &rhs_values, gpu_config)?,
+            _ => return Err(CircuitError::UnsupportedOp),
+        };
+        
+        // Convert back to ValTensor
+        ValTensor::from(gpu_result.iter().map(|&x| ValType::Value(Value::known(x))).collect::<Vec<_>>())
+    } else {
+        // Fall back to CPU for small tensors
+        let inputs = [lhs.clone(), rhs.clone()]
+            .iter()
+            .enumerate()
+            .map(|(i, input)| {
+                let res = region.assign(&config.custom_gates.inputs[i], input)?;
+                Ok(res.get_inner()?)
+            })
+            .collect::<Result<Vec<_>, CircuitError>>()?;
+
+        match op {
+            BaseOp::Add => add(&inputs),
+            BaseOp::Sub => sub(&inputs),
+            BaseOp::Mult => mult(&inputs),
+            _ => return Err(CircuitError::UnsupportedOp),
+        }
+        .map_err(|e| {
+            error!("{}", e);
+            halo2_proofs::plonk::Error::Synthesis
+        })?
+    };
+
+    let assigned_len = op_result.len();
+    let mut output = region.assign(&config.custom_gates.output, &op_result.into())?;
+
+    // Enable the selectors
+    if !region.is_dummy() {
+        (0..assigned_len)
+            .map(|i| {
+                let (x, y, z) =
+                    config.custom_gates.inputs[0].cartesian_coord(region.linear_coord() + i);
+                let selector = config.custom_gates.selectors.get(&(op.clone(), x, y));
+
+                region.enable(selector, z)?;
+
+                Ok(())
+            })
+            .collect::<Result<Vec<_>, CircuitError>>()?;
+    }
+    region.increment(assigned_len);
+
+    output.reshape(&broadcasted_shape)?;
+
+    let end = global_start.elapsed();
+    trace!(
+        "pairwise_gpu {} layout took {:?} (GPU: {}), row: {}",
+        op.as_str(),
+        end,
+        use_gpu,
         region.row()
     );
     trace!("----------------------------");

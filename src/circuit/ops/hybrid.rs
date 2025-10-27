@@ -7,6 +7,8 @@ use crate::{
 };
 use halo2curves::ff::PrimeField;
 use serde::{Deserialize, Serialize};
+use log::{debug, info};
+use std::time::Instant;
 // import run args from model
 
 #[allow(missing_docs)]
@@ -215,7 +217,15 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
         region: &mut RegionCtx<F>,
         values: &[ValTensor<F>],
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
-        Ok(Some(match self {
+        log::info!(" hybrid: start layouting op: {:?}", self);
+        let start_time = Instant::now();
+        let op_name = format!("{:?}", self);
+        
+        // Calculate input tensor sizes for context
+        let input_sizes: Vec<usize> = values.iter().map(|v| v.len()).collect();
+        let total_input_elements: usize = input_sizes.iter().sum();
+        
+        let result = Ok(Some(match self {
             HybridOp::Rsqrt {
                 input_scale,
                 output_scale,
@@ -357,7 +367,22 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
             HybridOp::OneHot { dim, num_classes } => {
                 layouts::one_hot_axis(config, region, values[..].try_into()?, *num_classes, *dim)?
             }
-        }))
+        }));
+        
+        // Log timing information
+        let duration = start_time.elapsed();
+        let duration_ms = duration.as_secs_f64() * 1000.0;
+        
+        // Log detailed timing for operations that take significant time
+        if duration_ms > 1.0 {
+            info!("[HYBRID_OP] {} took {:.3}ms (inputs: {:?}, total_elements: {})", 
+                  op_name, duration_ms, input_sizes, total_input_elements);
+        } else if duration_ms > 0.1 {
+            debug!("[HYBRID_OP] {} took {:.3}ms (inputs: {:?}, total_elements: {})", 
+                   op_name, duration_ms, input_sizes, total_input_elements);
+        }
+        
+        result
     }
 
     fn out_scale(&self, in_scales: Vec<crate::Scale>) -> Result<crate::Scale, CircuitError> {
