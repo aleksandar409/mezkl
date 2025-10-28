@@ -1758,7 +1758,9 @@ dependencies = [
  "halo2_proofs",
  "halo2curves 0.7.0",
  "hex",
- "icicle-runtime 3.7.0 (git+https://github.com/Nemanja0113/micicle?branch=emir%2Fgate_eval_2)",
+ "icicle-bn254",
+ "icicle-core",
+ "icicle-runtime",
  "instant",
  "itertools 0.10.5",
  "lazy_static",
@@ -2150,7 +2152,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.3.0"
-source = "git+ssh://git@github.com/Nemanja0113/halo2_backend.git?rev=c8e8d06c8d49c6e8122addbeca0e8a3940748e6f#c8e8d06c8d49c6e8122addbeca0e8a3940748e6f"
+source = "git+ssh://git@github.com/Nemanja0113/halo2_backend.git?rev=837b8565cc9966e378dcd09c3594d89fb8f89e31#837b8565cc9966e378dcd09c3594d89fb8f89e31"
 dependencies = [
  "bincode",
  "blake2b_simd",
@@ -2160,7 +2162,7 @@ dependencies = [
  "halo2curves 0.7.0",
  "icicle-bn254",
  "icicle-core",
- "icicle-runtime 3.7.0 (git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467)",
+ "icicle-runtime",
  "instant",
  "lazy_static",
  "log",
@@ -2493,21 +2495,21 @@ dependencies = [
 [[package]]
 name = "icicle-bn254"
 version = "3.7.0"
-source = "git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467#29505e252d5bfaf4e4a7646672c45874d4f5c467"
+source = "git+https://github.com/Nemanja0113/micicle?rev=a22d8ec8af8e902ab3ca280dd099ec249a11314f#a22d8ec8af8e902ab3ca280dd099ec249a11314f"
 dependencies = [
  "cmake",
  "icicle-core",
  "icicle-hash",
- "icicle-runtime 3.7.0 (git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467)",
+ "icicle-runtime",
 ]
 
 [[package]]
 name = "icicle-core"
 version = "3.7.0"
-source = "git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467#29505e252d5bfaf4e4a7646672c45874d4f5c467"
+source = "git+https://github.com/Nemanja0113/micicle?rev=a22d8ec8af8e902ab3ca280dd099ec249a11314f#a22d8ec8af8e902ab3ca280dd099ec249a11314f"
 dependencies = [
  "hex",
- "icicle-runtime 3.7.0 (git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467)",
+ "icicle-runtime",
  "once_cell",
  "rand 0.8.5",
  "rayon",
@@ -2516,27 +2518,18 @@ dependencies = [
 [[package]]
 name = "icicle-hash"
 version = "3.7.0"
-source = "git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467#29505e252d5bfaf4e4a7646672c45874d4f5c467"
+source = "git+https://github.com/Nemanja0113/micicle?rev=a22d8ec8af8e902ab3ca280dd099ec249a11314f#a22d8ec8af8e902ab3ca280dd099ec249a11314f"
 dependencies = [
  "cmake",
  "icicle-core",
- "icicle-runtime 3.7.0 (git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467)",
+ "icicle-runtime",
  "rand 0.8.5",
 ]
 
 [[package]]
 name = "icicle-runtime"
 version = "3.7.0"
-source = "git+https://github.com/Nemanja0113/micicle?branch=emir%2Fgate_eval_2#4432a57b7c4263179b3d19a028069b88d49cfa1a"
-dependencies = [
- "cmake",
- "once_cell",
-]
-
-[[package]]
-name = "icicle-runtime"
-version = "3.7.0"
-source = "git+https://github.com/Nemanja0113/micicle?rev=29505e252d5bfaf4e4a7646672c45874d4f5c467#29505e252d5bfaf4e4a7646672c45874d4f5c467"
+source = "git+https://github.com/Nemanja0113/micicle?rev=a22d8ec8af8e902ab3ca280dd099ec249a11314f#a22d8ec8af8e902ab3ca280dd099ec249a11314f"
 dependencies = [
  "cmake",
  "once_cell",

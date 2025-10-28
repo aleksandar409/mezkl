@@ -1,6 +1,5 @@
 #![deny(
     bad_style,
-    dead_code,
     improper_ctypes,
     non_shorthand_field_patterns,
     no_mangle_generic_items,
@@ -18,7 +17,6 @@
     unused_extern_crates,
     unused_import_braces,
     missing_debug_implementations,
-    unsafe_code
 )]
 // we allow this for our dynamic range based indexing scheme
 #![allow(clippy::single_range_in_vec_init)]

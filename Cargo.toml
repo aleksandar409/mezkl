@@ -20,7 +20,7 @@ halo2_gadgets = { git = "https://github.com/zkonduit/halo2", branch= "ac/conditi
 halo2curves = { git = "https://github.com/privacy-scaling-explorations/halo2curves", rev = "b753a832e92d5c86c5c997327a9cf9de86a18851", features = [
     "derive_serde",
 ] }
-halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", package = "halo2_proofs", rev = "c8e8d06c8d49c6e8122addbeca0e8a3940748e6f", optional=true, features = [
+halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", package = "halo2_proofs", rev = "837b8565cc9966e378dcd09c3594d89fb8f89e31", optional=true, features = [
     "circuit-params", "mv-lookup"
 ] }
 #halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/mhalo2.git", package = "halo2_proofs", rev = "69d1af93ee9f80b912d6dd33c872264f608a94db", optional=true, features = [
@@ -84,7 +84,10 @@ mimalloc = { version = "0.1", optional = true }
 uniffi = { version = "=0.28.0", optional = true }
 
 # GPU / device related things (optional - only enabled with gpu-accelerated feature)
-icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", branch="emir/gate_eval_2", package="icicle-runtime", optional = true }
+#icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", branch="emir/gate_eval_2", package="icicle-runtime", optional = true }
+icicle-core = { git = "https://github.com/Nemanja0113/micicle", rev="a22d8ec8af8e902ab3ca280dd099ec249a11314f", package="icicle-core" }
+icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", rev="a22d8ec8af8e902ab3ca280dd099ec249a11314f", package="icicle-runtime", optional = true }
+icicle-bn254 = { git = "https://github.com/Nemanja0113/micicle", rev="a22d8ec8af8e902ab3ca280dd099ec249a11314f", package="icicle-bn254" }
 
 
 [target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
@@ -184,7 +187,7 @@ no-banner = []
 no-update = []
 
 [patch."https://github.com/zkonduit/halo2"]
-halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", rev = "c8e8d06c8d49c6e8122addbeca0e8a3940748e6f" }
+halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", rev = "837b8565cc9966e378dcd09c3594d89fb8f89e31" }
 #[patch."https://github.com/zkonduit/halo2"]
 #halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/mhalo2.git", rev = "69d1af93ee9f80b912d6dd33c872264f608a94db" }
 

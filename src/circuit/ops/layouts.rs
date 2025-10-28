@@ -14,7 +14,7 @@ use maybe_rayon::{
 };
 
 #[cfg(feature = "gpu-accelerated")]
-use icicle_core::circuit_elementwise::{CircuitElementwiseOps, CircuitElementwiseConfig};
+use icicle_core::circuit_elementwise::CircuitElementwiseConfig;
 
 use self::tensor::{create_constant_tensor, create_zero_tensor};
 
@@ -2909,11 +2909,17 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     // Use GPU acceleration if available and tensor is large enough
     #[cfg(feature = "gpu-accelerated")]
     {
-        if values[0].len() > 1000 {
-            return pairwise_gpu(config, region, values, op);
+        if values[0].len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok() {
+            log::info!("Using GPU acceleration for pairwise operation, size: {}", values[0].len());
+            // Try to use GPU acceleration for supported fields
+            if let Ok(gpu_result) = pairwise_gpu_internal(config, region, values, &op) {
+                return Ok(gpu_result);
+            }
+            // Fall back to CPU if GPU fails
         }
     }
-    
+
+    log::info!("Using CPU acceleration for pairwise operation, size: {}", values[0].len());
     // Original CPU implementation
     // time to calculate the value of the output
     let global_start = instant::Instant::now();
@@ -2975,8 +2981,10 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     region.increment(assigned_len);
 
     output.reshape(&broadcasted_shape)?;
+    log::info!("CIRCUIT: Successfully reshaped output to {:?}", broadcasted_shape);
 
     let end = global_start.elapsed();
+    log::info!("PAIRWISE: {} operation completed in {:?} (row: {})", op.as_str(), end, region.row());
     trace!(
         "pairwise {} layout took {:?}, row: {}",
         op.as_str(),
@@ -2988,15 +2996,28 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     Ok(output)
 }
 
-/// GPU-accelerated pairwise operation for large tensors
+/// Internal GPU-accelerated pairwise operation for large tensors
+/// This function only works for fields that implement FieldImpl (like BN254)
 #[cfg(feature = "gpu-accelerated")]
-pub(crate) fn pairwise_gpu<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
+fn pairwise_gpu_internal<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     config: &BaseConfig<F>,
     region: &mut RegionCtx<F>,
     values: &[ValTensor<F>; 2],
-    op: BaseOp,
+    op: &BaseOp,
 ) -> Result<ValTensor<F>, CircuitError> {
+    // Check if this field supports GPU acceleration
+    // For now, we only support BN254 fields
+    use halo2curves::bn256::Fr as Bn256Fr;
+    use icicle_runtime::stream::IcicleStreamHandle;
+    if std::any::TypeId::of::<F>() != std::any::TypeId::of::<Bn256Fr>() {
+        return Err(CircuitError::UnsupportedOp); // Fall back to CPU
+    }
+
     let global_start = instant::Instant::now();
+
+    // Create CUDA stream for GPU operations
+    let mut stream = icicle_runtime::stream::IcicleStream::create()
+        .map_err(|_| CircuitError::UnsupportedOp)?;
 
     let (mut lhs, mut rhs) = (values[0].clone(), values[1].clone());
 
@@ -3013,27 +3034,190 @@ pub(crate) fn pairwise_gpu<F: PrimeField + TensorType + PartialOrd + std::hash::
     }
 
     // Use GPU acceleration for large tensors (threshold: 1000 elements)
-    let use_gpu = lhs.len() > 1000;
+    let use_gpu = lhs.len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok();
     
-    let op_result = if use_gpu {
-        // GPU-accelerated computation
-        let gpu_config = CircuitElementwiseConfig::default();
+    let computed_values = if use_gpu {
+            log::info!("GPU: Starting GPU computation for {} operation", op.as_str());
+            
+            // GPU-accelerated computation with proper stream management
+            let gpu_config = CircuitElementwiseConfig {
+                stream_handle: IcicleStreamHandle::from(&stream),
+                is_a_on_device: true,
+                is_b_on_device: true,
+                is_result_on_device: true,
+                is_async: true,
+            };
+            
+            log::info!("GPU: Created GPU config with stream handle: {:?}", gpu_config.stream_handle);
+            
+            // Assign inputs to circuit first (same as CPU path)
+            let inputs = [lhs.clone(), rhs.clone()]
+                .iter()
+                .enumerate()
+                .map(|(i, input)| {
+                    let res = region.assign(&config.custom_gates.inputs[i], input)?;
+                    Ok(res.get_inner()?)
+                })
+                .collect::<Result<Vec<_>, CircuitError>>()?;
+            
+            log::info!("GPU: Assigned {} inputs to circuit", inputs.len());
+            
+            // Convert ValTensor to Icicle ScalarField for GPU processing
+            use halo2_proofs::icicle::{icicle_scalars_from_c_scalars, device_vec_from_c_scalars};
+            use icicle_runtime::memory::{DeviceVec, HostOrDeviceSlice};
+            
+            let lhs_values: Vec<F> = lhs.get_felt_evals()?.iter().map(|&x| x).collect();
+            let rhs_values: Vec<F> = rhs.get_felt_evals()?.iter().map(|&x| x).collect();
+            
+            log::info!("GPU: Extracted {} lhs values and {} rhs values", lhs_values.len(), rhs_values.len());
+            log::info!("GPU: First few lhs values: {:?}", &lhs_values[..std::cmp::min(3, lhs_values.len())]);
+            log::info!("GPU: First few rhs values: {:?}", &rhs_values[..std::cmp::min(3, rhs_values.len())]);
+            
+            log::info!("GPU: Allocating GPU memory and copying data...");
+            // Allocate GPU memory and copy data
+            let lhs_device = device_vec_from_c_scalars(&lhs_values, &stream);
+            let rhs_device = device_vec_from_c_scalars(&rhs_values, &stream);
+            
+            log::info!("GPU: Successfully allocated GPU memory. LHS device len: {}, RHS device len: {}", 
+                      lhs_device.len(), rhs_device.len());
+            
+            let gpu_result = match op {
+                BaseOp::Add => {
+                    log::info!("GPU: Performing ADD operation...");
+                    use icicle_core::circuit_elementwise::add;
+                    use icicle_core::traits::FieldImpl;
+                    use icicle_runtime::memory::HostSlice;
+                    
+                    // Allocate GPU memory for result
+                    log::info!("GPU: Allocating result memory for {} elements", lhs_device.len());
+                    let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
+                        .map_err(|e| {
+                            log::error!("GPU: Failed to allocate result memory: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    // Perform GPU operation
+                    log::info!("GPU: Calling GPU add operation...");
+                    add(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
+                        .map_err(|e| {
+                            log::error!("GPU: GPU add operation failed: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    // Copy result back to CPU
+                    log::info!("GPU: Copying result back to CPU...");
+                    let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
+                    let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
+                    result_device.copy_to_host_async(&mut result_host_slice, &stream)
+                        .map_err(|e| {
+                            log::error!("GPU: Failed to copy result to CPU: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    log::info!("GPU: ADD operation completed successfully");
+                    result_host
+                },
+                BaseOp::Sub => {
+                    log::info!("GPU: Performing SUB operation...");
+                    use icicle_core::circuit_elementwise::sub;
+                    use icicle_core::traits::FieldImpl;
+                    use icicle_runtime::memory::HostSlice;
+                    
+                    // Allocate GPU memory for result
+                    let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
+                        .map_err(|e| {
+                            log::error!("GPU: Failed to allocate result memory: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    // Perform GPU operation
+                    sub(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
+                        .map_err(|e| {
+                            log::error!("GPU: GPU sub operation failed: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    // Copy result back to CPU
+                    let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
+                    let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
+                    result_device.copy_to_host_async(&mut result_host_slice, &stream)
+                        .map_err(|e| {
+                            log::error!("GPU: Failed to copy result to CPU: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    log::info!("GPU: SUB operation completed successfully");
+                    result_host
+                },
+                BaseOp::Mult => {
+                    log::info!("GPU: Performing MULT operation...");
+                    use icicle_core::circuit_elementwise::mult;
+                    use icicle_core::traits::FieldImpl;
+                    use icicle_runtime::memory::HostSlice;
+                    
+                    // Allocate GPU memory for result
+                    let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
+                        .map_err(|e| {
+                            log::error!("GPU: Failed to allocate result memory: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    // Perform GPU operation
+                    mult(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
+                        .map_err(|e| {
+                            log::error!("GPU: GPU mult operation failed: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    // Copy result back to CPU
+                    let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
+                    let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
+                    result_device.copy_to_host_async(&mut result_host_slice, &stream)
+                        .map_err(|e| {
+                            log::error!("GPU: Failed to copy result to CPU: {:?}", e);
+                            CircuitError::UnsupportedOp
+                        })?;
+                    
+                    log::info!("GPU: MULT operation completed successfully");
+                    result_host
+                },
+                _ => return Err(CircuitError::UnsupportedOp),
+            };
+            
+            // Convert result back to generic field F
+            // Using the same pattern as repr_from_u32 in icicle.rs
+            log::info!("GPU: Converting {} GPU results back to field F", gpu_result.len());
+            let result_values: Vec<F> = gpu_result.iter().map(|scalar| {
+                let u32_arr: [u32; 8] = (*scalar).into();
+                let t: &[<F as PrimeField>::Repr] = unsafe { std::mem::transmute(&u32_arr[..]) };
+                F::from_repr(t[0]).unwrap()
+            }).collect();
         
-        // Convert ValTensor to field elements for GPU processing
-        let lhs_values: Vec<F> = lhs.get_felt_evals()?.iter().map(|&x| x).collect();
-        let rhs_values: Vec<F> = rhs.get_felt_evals()?.iter().map(|&x| x).collect();
+            log::info!("GPU: Successfully converted {} results to field F", result_values.len());
+            log::info!("GPU: First few converted results: {:?}", &result_values[..std::cmp::min(3, result_values.len())]);
         
-        let gpu_result = match op {
-            BaseOp::Add => CircuitElementwiseOps::add(&lhs_values, &rhs_values, gpu_config)?,
-            BaseOp::Sub => CircuitElementwiseOps::sub(&lhs_values, &rhs_values, gpu_config)?,
-            BaseOp::Mult => CircuitElementwiseOps::mult(&lhs_values, &rhs_values, gpu_config)?,
-            _ => return Err(CircuitError::UnsupportedOp),
-        };
+        // Convert back to ValTensor for circuit assignment
+        let val_tensor = ValTensor::from(result_values.iter().map(|&x| ValType::Value(Value::known(x))).collect::<Vec<_>>());
+        log::info!("GPU: Created ValTensor with {} elements for circuit assignment", val_tensor.len());
         
-        // Convert back to ValTensor
-        ValTensor::from(gpu_result.iter().map(|&x| ValType::Value(Value::known(x))).collect::<Vec<_>>())
+        // Synchronize and destroy CUDA stream to prevent resource leaks
+        log::info!("GPU: Synchronizing CUDA stream...");
+        stream.synchronize().map_err(|e| {
+            log::error!("GPU: Failed to synchronize stream: {:?}", e);
+            CircuitError::UnsupportedOp
+        })?;
+        
+        log::info!("GPU: Destroying CUDA stream...");
+        stream.destroy().map_err(|e| {
+            log::error!("GPU: Failed to destroy stream: {:?}", e);
+            CircuitError::UnsupportedOp
+        })?;
+        log::info!("GPU: CUDA stream destroyed successfully");
+        
+        val_tensor
     } else {
-        // Fall back to CPU for small tensors
+        log::info!("CPU: Starting CPU computation for {} operation", op.as_str());
+        // CPU computation - assign inputs to circuit first
         let inputs = [lhs.clone(), rhs.clone()]
             .iter()
             .enumerate()
@@ -3043,23 +3227,34 @@ pub(crate) fn pairwise_gpu<F: PrimeField + TensorType + PartialOrd + std::hash::
             })
             .collect::<Result<Vec<_>, CircuitError>>()?;
 
-        match op {
+        log::info!("CPU: Assigned {} inputs to circuit", inputs.len());
+        let cpu_result = match op {
             BaseOp::Add => add(&inputs),
             BaseOp::Sub => sub(&inputs),
             BaseOp::Mult => mult(&inputs),
             _ => return Err(CircuitError::UnsupportedOp),
         }
         .map_err(|e| {
-            error!("{}", e);
+            log::error!("CPU: CPU operation failed: {}", e);
             halo2_proofs::plonk::Error::Synthesis
-        })?
+        })?;
+        
+        log::info!("CPU: CPU operation completed successfully");
+        // Convert Tensor<Value<F>> to ValTensor<F> to match GPU branch
+        let val_tensor = ValTensor::from(cpu_result.iter().map(|&x| ValType::Value(x)).collect::<Vec<_>>());
+        log::info!("CPU: Created ValTensor with {} elements for circuit assignment", val_tensor.len());
+        val_tensor
     };
 
-    let assigned_len = op_result.len();
-    let mut output = region.assign(&config.custom_gates.output, &op_result.into())?;
+    // Now assign the computed values to the circuit (both GPU and CPU paths)
+    log::info!("CIRCUIT: Assigning {} computed values to circuit output", computed_values.len());
+    let assigned_len = computed_values.len();
+    let mut output = region.assign(&config.custom_gates.output, &computed_values.into())?;
+    log::info!("CIRCUIT: Successfully assigned values to circuit output");
 
     // Enable the selectors
     if !region.is_dummy() {
+        log::info!("CIRCUIT: Enabling {} selectors for {} operation", assigned_len, op.as_str());
         (0..assigned_len)
             .map(|i| {
                 let (x, y, z) =
@@ -3071,6 +3266,9 @@ pub(crate) fn pairwise_gpu<F: PrimeField + TensorType + PartialOrd + std::hash::
                 Ok(())
             })
             .collect::<Result<Vec<_>, CircuitError>>()?;
+        log::info!("CIRCUIT: Successfully enabled all selectors");
+    } else {
+        log::info!("CIRCUIT: Skipping selector enabling (dummy region)");
     }
     region.increment(assigned_len);
 
@@ -3085,6 +3283,10 @@ pub(crate) fn pairwise_gpu<F: PrimeField + TensorType + PartialOrd + std::hash::
         region.row()
     );
     trace!("----------------------------");
+
+    // Synchronize and cleanup CUDA stream
+    stream.synchronize().map_err(|_| CircuitError::UnsupportedOp)?;
+    stream.destroy().map_err(|_| CircuitError::UnsupportedOp)?;
 
     Ok(output)
 }
