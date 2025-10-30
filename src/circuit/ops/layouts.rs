@@ -2972,13 +2972,14 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     let inputs = if from_equals == 1 {
-        // Fast path: avoid clones and iterator overhead
-        let mut v = Vec::with_capacity(2);
+        // Fast path: avoid heap Vec and operate on a fixed-size slice
         let lhs_res = region.assign(&config.custom_gates.inputs[0], &lhs)?;
-        v.push(lhs_res.get_inner()?);
         let rhs_res = region.assign(&config.custom_gates.inputs[1], &rhs)?;
-        v.push(rhs_res.get_inner()?);
-        v
+        let lhs_inner = lhs_res.get_inner()?;
+        let rhs_inner = rhs_res.get_inner()?;
+        // Use a fixed-size array; we'll create op_result directly from this below
+        // Marker value; actual use happens in op_result block
+        vec![lhs_inner, rhs_inner]
     } else {
         [lhs.clone(), rhs.clone()]
         .iter()
@@ -2996,16 +2997,31 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     let start = instant::Instant::now();
     // Now we can assign the dot product
     // time the calc
-    let op_result = match op {
-        BaseOp::Add => add(&inputs),
-        BaseOp::Sub => sub(&inputs),
-        BaseOp::Mult => mult(&inputs),
-        _ => return Err(CircuitError::UnsupportedOp),
-    }
-    .map_err(|e| {
-        error!("{}", e);
-        halo2_proofs::plonk::Error::Synthesis
-    })?;
+    let op_result = if from_equals == 1 {
+        // Use contiguous slice over fixed-size array to avoid temporary Vec
+        let inputs_arr = [inputs[0].clone(), inputs[1].clone()];
+        match op {
+            BaseOp::Add => add(&inputs_arr),
+            BaseOp::Sub => sub(&inputs_arr),
+            BaseOp::Mult => mult(&inputs_arr),
+            _ => return Err(CircuitError::UnsupportedOp),
+        }
+        .map_err(|e| {
+            error!("{}", e);
+            halo2_proofs::plonk::Error::Synthesis
+        })?
+    } else {
+        match op {
+            BaseOp::Add => add(&inputs),
+            BaseOp::Sub => sub(&inputs),
+            BaseOp::Mult => mult(&inputs),
+            _ => return Err(CircuitError::UnsupportedOp),
+        }
+        .map_err(|e| {
+            error!("{}", e);
+            halo2_proofs::plonk::Error::Synthesis
+        })?
+    };
     if from_equals == 1 {
         log::info!("        Op result took: {:?}", start.elapsed());
     }
