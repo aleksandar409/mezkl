@@ -2944,7 +2944,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     if lhs.dims() != &broadcasted_shape {
-        lhs.expand(&broadcasted_shape)?;
+    lhs.expand(&broadcasted_shape)?;
     }
     if from_equals == 1 {
         log::info!("        LHS expand took: {:?}", start.elapsed());
@@ -2952,7 +2952,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     if rhs.dims() != &broadcasted_shape {
-        rhs.expand(&broadcasted_shape)?;
+    rhs.expand(&broadcasted_shape)?;
     }
     if from_equals == 1 {
         log::info!("        RHS expand took: {:?}", start.elapsed());
@@ -2980,12 +2980,12 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
         v
     } else {
         [lhs.clone(), rhs.clone()]
-            .iter()
-            .enumerate()
-            .map(|(i, input)| {
-                let res = region.assign(&config.custom_gates.inputs[i], input)?;
-                Ok(res.get_inner()?)
-            })
+        .iter()
+        .enumerate()
+        .map(|(i, input)| {
+            let res = region.assign(&config.custom_gates.inputs[i], input)?;
+            Ok(res.get_inner()?)
+        })
             .collect::<Result<Vec<_>, CircuitError>>()?
     };
     if from_equals == 1 {
@@ -3043,7 +3043,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     if output.dims() != &broadcasted_shape {
-        output.reshape(&broadcasted_shape)?;
+    output.reshape(&broadcasted_shape)?;
     }
     if from_equals == 1 {
         log::info!("        Reshape took: {:?}", start.elapsed());
@@ -3427,12 +3427,16 @@ pub fn greater<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
     let broadcasted_shape = get_broadcasted_shape(lhs.dims(), rhs.dims())?;
 
-    lhs.expand(&broadcasted_shape)?;
-    rhs.expand(&broadcasted_shape)?;
+    if lhs.dims() != &broadcasted_shape {
+        lhs.expand(&broadcasted_shape)?;
+    }
+    if rhs.dims() != &broadcasted_shape {
+        rhs.expand(&broadcasted_shape)?;
+    }
 
     let diff = pairwise(config, region, &[lhs, rhs], BaseOp::Sub, 0)?;
     let sign = sign(config, region, &[diff])?;
-    let eq = equals(config, region, &[sign, create_unit_tensor(1)])?;
+    let eq = equals(config, region, &[sign, config.get_or_make_ones(1)])?;
     Ok(eq)
 }
 
@@ -3478,7 +3482,7 @@ pub fn greater_equal<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let lhs_plus_one = pairwise(
         config,
         region,
-        &[lhs.clone(), create_unit_tensor(1)],
+        &[lhs.clone(), config.get_or_make_ones(1)],
         BaseOp::Add,
         0,
     )?;
@@ -3895,8 +3899,8 @@ pub(crate) fn equals_zero<F: PrimeField + TensorType + PartialOrd + std::hash::H
     }
 
     let start = instant::Instant::now();
-    // Create constant tensor of 1s
-    let ones = create_unit_tensor(1);
+    // Create/reuse constant tensor of 1s
+    let ones = config.get_or_make_ones(1);
     if from_equals == 1 {
         log::info!("  equals_zero 4 : [create_unit_tensor] ones took {:?}", start.elapsed());
     }
@@ -3925,7 +3929,7 @@ pub(crate) fn equals_zero<F: PrimeField + TensorType + PartialOrd + std::hash::H
 
     let start = instant::Instant::now();
     // Enforce the product check
-    let zero_tensor = create_zero_tensor(prod_check.len());
+    let zero_tensor = config.get_or_make_zeros(prod_check.len());
     if from_equals == 1 {
         log::info!("  equals_zero 7 : [create_zero_tensor] zero tensor took {:?}", start.elapsed());
     }
@@ -4186,7 +4190,7 @@ pub fn iff<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     // if mask > 0 then output a else output b
     let (mask, a, b) = (&values[0], &values[1], &values[2]);
 
-    let unit = create_unit_tensor(1);
+    let unit = config.get_or_make_ones(1);
     // make sure mask is boolean
     let assigned_mask = boolean_identity(config, region, &[mask.clone()], true)?;
 
@@ -4233,7 +4237,7 @@ pub fn neg<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     region: &mut RegionCtx<F>,
     values: &[ValTensor<F>; 1],
 ) -> Result<ValTensor<F>, CircuitError> {
-    let nil = create_zero_tensor(1);
+    let nil = config.get_or_make_zeros(1);
     pairwise(config, region, &[nil, values[0].clone()], BaseOp::Sub, 0)
 }
 
@@ -4291,7 +4295,7 @@ pub fn sumpool<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
     let kernel_len = kernel_shape.iter().product();
 
-    let mut kernel = create_unit_tensor(kernel_len);
+    let mut kernel = config.get_or_make_ones(kernel_len);
     let mut kernel_dims = vec![1, 1];
     kernel_dims.extend(kernel_shape);
     kernel.reshape(&kernel_dims)?;

@@ -15,9 +15,13 @@ use crate::{
         ops::base::BaseOp,
         table::{Range, RangeCheck, Table},
     },
-    tensor::{Tensor, TensorType, ValTensor, VarTensor},
+    tensor::{Tensor, TensorType, ValTensor, VarTensor, ValType},
 };
-use std::{collections::BTreeMap, marker::PhantomData};
+use std::{
+    collections::{BTreeMap, HashMap},
+    marker::PhantomData,
+    sync::RwLock,
+};
 
 use super::{lookup::LookupOp, region::RegionCtx, CircuitError, Op};
 use halo2curves::ff::{Field, PrimeField};
@@ -223,7 +227,7 @@ impl<F: PrimeField + TensorType + PartialOrd> RangeChecks<F> {
 }
 
 /// Configuration for an accumulated arg.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct BaseConfig<F: PrimeField + TensorType + PartialOrd> {
     /// Custom gates
     pub custom_gates: CustomGates,
@@ -240,6 +244,27 @@ pub struct BaseConfig<F: PrimeField + TensorType + PartialOrd> {
     _marker: PhantomData<F>,
     /// shared table inputs
     pub shared_table_inputs: Vec<TableColumn>,
+    /// Cached constant tensors of ones by length (thread-safe)
+    pub ones_cache: RwLock<HashMap<usize, ValTensor<F>>>,
+    /// Cached constant tensors of zeros by length (thread-safe)
+    pub zeros_cache: RwLock<HashMap<usize, ValTensor<F>>>,
+}
+
+impl<F: PrimeField + TensorType + PartialOrd> Clone for BaseConfig<F> {
+    fn clone(&self) -> Self {
+        Self {
+            custom_gates: self.custom_gates.clone(),
+            static_lookups: self.static_lookups.clone(),
+            dynamic_lookups: self.dynamic_lookups.clone(),
+            range_checks: self.range_checks.clone(),
+            shuffles: self.shuffles.clone(),
+            check_mode: self.check_mode,
+            shared_table_inputs: self.shared_table_inputs.clone(),
+            ones_cache: std::sync::RwLock::new(self.ones_cache.read().unwrap().clone()),
+            zeros_cache: std::sync::RwLock::new(self.zeros_cache.read().unwrap().clone()),
+            _marker: std::marker::PhantomData,
+        }
+    }
 }
 
 impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
@@ -253,6 +278,8 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
             range_checks: RangeChecks::dummy(col_size, num_inner_cols),
             check_mode: CheckMode::SAFE,
             shared_table_inputs: vec![],
+            ones_cache: RwLock::new(HashMap::new()),
+            zeros_cache: RwLock::new(HashMap::new()),
             _marker: PhantomData,
         }
     }
@@ -387,8 +414,32 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
             range_checks: RangeChecks::default(),
             shared_table_inputs: vec![],
             check_mode,
+            ones_cache: RwLock::new(HashMap::new()),
+            zeros_cache: RwLock::new(HashMap::new()),
             _marker: PhantomData,
         }
+    }
+
+    /// Get or create a cached tensor of ones with given length
+    pub fn get_or_make_ones(&self, len: usize) -> ValTensor<F> {
+        if let Some(t) = self.ones_cache.read().unwrap().get(&len) {
+            return t.clone();
+        }
+        let data = (0..len).map(|_| ValType::Constant(F::ONE));
+        let t: ValTensor<F> = Tensor::from(data).into();
+        self.ones_cache.write().unwrap().insert(len, t.clone());
+        t
+    }
+
+    /// Get or create a cached tensor of zeros with given length
+    pub fn get_or_make_zeros(&self, len: usize) -> ValTensor<F> {
+        if let Some(t) = self.zeros_cache.read().unwrap().get(&len) {
+            return t.clone();
+        }
+        let data = (0..len).map(|_| ValType::Constant(F::ZERO));
+        let t: ValTensor<F> = Tensor::from(data).into();
+        self.zeros_cache.write().unwrap().insert(len, t.clone());
+        t
     }
 
     /// Configures and creates lookup selectors
