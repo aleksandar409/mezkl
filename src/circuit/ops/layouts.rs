@@ -2915,7 +2915,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     log::info!("    --- pairwise operation started ::::::::::: op: {}", op.as_str());
     #[cfg(feature = "gpu-accelerated")]
     {
-        if values[0].len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok() && from_equals == 1 {
+        if values[0].len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok() && from_equals == 0 {
             log::info!("    +++ Using GPU acceleration for pairwise operation, size: {}", values[0].len());
             // Try to use GPU acceleration for supported fields
             if let Ok(gpu_result) = pairwise_gpu_internal(config, region, values, &op) {
@@ -2943,13 +2943,17 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     }
 
     let start = instant::Instant::now();
-    lhs.expand(&broadcasted_shape)?;
+    if lhs.dims() != &broadcasted_shape {
+        lhs.expand(&broadcasted_shape)?;
+    }
     if from_equals == 1 {
         log::info!("        LHS expand took: {:?}", start.elapsed());
     }
 
     let start = instant::Instant::now();
-    rhs.expand(&broadcasted_shape)?;
+    if rhs.dims() != &broadcasted_shape {
+        rhs.expand(&broadcasted_shape)?;
+    }
     if from_equals == 1 {
         log::info!("        RHS expand took: {:?}", start.elapsed());
     }
@@ -2966,15 +2970,24 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     }
 
     let start = instant::Instant::now();
-    let inputs = [lhs.clone(), rhs.clone()]
-        .iter()
-        .enumerate()
-        .map(|(i, input)| {
-            let res = region.assign(&config.custom_gates.inputs[i], input)?;
-
-            Ok(res.get_inner()?)
-        })
-        .collect::<Result<Vec<_>, CircuitError>>()?;
+    let inputs = if from_equals == 1 {
+        // Fast path: avoid clones and iterator overhead
+        let mut v = Vec::with_capacity(2);
+        let lhs_res = region.assign(&config.custom_gates.inputs[0], &lhs)?;
+        v.push(lhs_res.get_inner()?);
+        let rhs_res = region.assign(&config.custom_gates.inputs[1], &rhs)?;
+        v.push(rhs_res.get_inner()?);
+        v
+    } else {
+        [lhs.clone(), rhs.clone()]
+            .iter()
+            .enumerate()
+            .map(|(i, input)| {
+                let res = region.assign(&config.custom_gates.inputs[i], input)?;
+                Ok(res.get_inner()?)
+            })
+            .collect::<Result<Vec<_>, CircuitError>>()?
+    };
     if from_equals == 1 {
         log::info!("        Inputs, Op result, Output took: {:?}", start.elapsed());
     }
@@ -3029,7 +3042,9 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     }
 
     let start = instant::Instant::now();
-    output.reshape(&broadcasted_shape)?;
+    if output.dims() != &broadcasted_shape {
+        output.reshape(&broadcasted_shape)?;
+    }
     if from_equals == 1 {
         log::info!("        Reshape took: {:?}", start.elapsed());
     }
