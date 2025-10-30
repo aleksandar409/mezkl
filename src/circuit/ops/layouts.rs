@@ -63,7 +63,7 @@ pub fn l1_distance<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     region: &mut RegionCtx<F>,
     values: &[ValTensor<F>; 2],
 ) -> Result<ValTensor<F>, CircuitError> {
-    let diff = pairwise(config, region, values, BaseOp::Sub)?;
+    let diff = pairwise(config, region, values, BaseOp::Sub, 0)?;
     let abs_diff = abs(config, region, &[diff])?;
 
     Ok(abs_diff)
@@ -126,11 +126,11 @@ fn optimum_convex_function<F: PrimeField + TensorType + PartialOrd + std::hash::
     let f_x = f(config, region, x)?;
 
     // Evaluate function at x+1
-    let x_plus_1 = pairwise(config, region, &[x.clone(), one.clone()], BaseOp::Add)?;
+    let x_plus_1 = pairwise(config, region, &[x.clone(), one.clone()], BaseOp::Add, 0)?;
     let f_x_plus_1 = f(config, region, &x_plus_1)?;
 
     // Evaluate function at x-1
-    let x_minus_1 = pairwise(config, region, &[x.clone(), one.clone()], BaseOp::Sub)?;
+    let x_minus_1 = pairwise(config, region, &[x.clone(), one.clone()], BaseOp::Sub, 0)?;
     let f_x_minus_1 = f(config, region, &x_minus_1)?;
 
     // Check if f(x) ≤ f(x+1) - right side of optimality condition
@@ -262,6 +262,7 @@ pub(crate) fn div<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[claimed_output.clone(), divisor.clone()],
         BaseOp::Mult,
+        0,
     )?;
 
     diff_less_than(config, region, &[input.clone(), product.clone()], div)?;
@@ -343,7 +344,7 @@ pub(crate) fn recip<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         tensor::ops::nonlinearities::zero_recip(felt_to_integer_rep(output_scale) as f64, eps)[0];
     let zero_inverse = create_constant_tensor(integer_rep_to_felt(zero_inverse_val), 1);
 
-    let equal_zero_mask = equals_zero(config, region, &[input.clone()])?;
+    let equal_zero_mask = equals_zero(config, region, &[input.clone()], 0)?;
     let not_equal_zero_mask = not(config, region, &[equal_zero_mask.clone()])?;
     let equal_inverse_mask = equals(config, region, &[claimed_output.clone(), zero_inverse])?;
 
@@ -352,6 +353,7 @@ pub(crate) fn recip<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[unit_scale.clone(), not_equal_zero_mask.clone()],
         BaseOp::Mult,
+        0,
     )?;
 
     // assert the two masks are equal
@@ -365,7 +367,7 @@ pub(crate) fn recip<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
                     region: &mut RegionCtx<F>,
                     x: &ValTensor<F>|
      -> Result<ValTensor<F>, CircuitError> {
-        let product = pairwise(config, region, &[x.clone(), input.clone()], BaseOp::Mult)?;
+        let product = pairwise(config, region, &[x.clone(), input.clone()], BaseOp::Mult, 0)?;
 
         let distance = l1_distance(
             config,
@@ -377,7 +379,7 @@ pub(crate) fn recip<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
     // we need to add 1 to the points where it is zero to ignore the cvx opt conditions at those points
     let mut is_opt = optimum_convex_function(config, region, &claimed_output, err_func)?;
-    is_opt = pairwise(config, region, &[is_opt, equal_zero_mask], BaseOp::Add)?;
+    is_opt = pairwise(config, region, &[is_opt, equal_zero_mask], BaseOp::Add, 0)?;
 
     let mut comparison_unit = create_constant_tensor(F::ONE, is_opt.len());
     comparison_unit.reshape(is_opt.dims())?;
@@ -439,13 +441,13 @@ pub fn sqrt<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     // force the output to be positive or zero, also implicitly checks that the output is in range
     let claimed_output = abs(config, region, &[claimed_output.clone()])?;
     // rescaled input
-    let rescaled_input = pairwise(config, region, &[input.clone(), unit_scale], BaseOp::Mult)?;
+    let rescaled_input = pairwise(config, region, &[input.clone(), unit_scale], BaseOp::Mult, 0)?;
 
     let err_func = |config: &BaseConfig<F>,
                     region: &mut RegionCtx<F>,
                     x: &ValTensor<F>|
      -> Result<ValTensor<F>, CircuitError> {
-        let product = pairwise(config, region, &[x.clone(), x.clone()], BaseOp::Mult)?;
+        let product = pairwise(config, region, &[x.clone(), x.clone()], BaseOp::Mult, 0)?;
         let distance = l1_distance(config, region, &[product.clone(), rescaled_input.clone()])?;
         Ok(distance)
     };
@@ -1019,7 +1021,7 @@ pub fn einsum<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
                     if let Some(product) = prod_res {
                         prod_res = Some(
-                            pairwise(config, region, &[product, product_across_pair], BaseOp::Add)
+                            pairwise(config, region, &[product, product_across_pair], BaseOp::Add, 0)
                                 .map_err(|e| {
                                     error!("{}", e);
                                     halo2_proofs::plonk::Error::Synthesis
@@ -1945,9 +1947,10 @@ pub(crate) fn linearize_element_index<F: PrimeField + TensorType + PartialOrd + 
             region,
             &[index_val, val_dim_multiplier.clone()],
             BaseOp::Mult,
+            0,
         )?;
 
-        let res = pairwise(config, region, &[res, const_offset], BaseOp::Add)?;
+        let res = pairwise(config, region, &[res, const_offset], BaseOp::Add, 0)?;
 
         Ok(res.get_inner_tensor()?[0].clone())
     };
@@ -2093,6 +2096,7 @@ pub(crate) fn linearize_nd_index<F: PrimeField + TensorType + PartialOrd + std::
                 region,
                 &[index_val.clone(), index_dim_multiplier.clone()],
                 BaseOp::Mult,
+                0,
             )?;
             let res = res.concat(const_offset.clone())?;
             let res = sum(config, region, &[res])?;
@@ -2905,12 +2909,14 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     region: &mut RegionCtx<F>,
     values: &[ValTensor<F>; 2],
     op: BaseOp,
+    from_equals: usize,
 ) -> Result<ValTensor<F>, CircuitError> {
     // Use GPU acceleration if available and tensor is large enough
+    log::info!("    --- pairwise operation started ::::::::::: op: {}", op.as_str());
     #[cfg(feature = "gpu-accelerated")]
     {
-        if values[0].len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok() {
-            log::info!("    --- Using GPU acceleration for pairwise operation, size: {}", values[0].len());
+        if values[0].len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok() && from_equals == 1 {
+            log::info!("    +++ Using GPU acceleration for pairwise operation, size: {}", values[0].len());
             // Try to use GPU acceleration for supported fields
             if let Ok(gpu_result) = pairwise_gpu_internal(config, region, values, &op) {
                 return Ok(gpu_result);
@@ -2919,27 +2925,47 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
         }
     }
 
-    log::info!("    Using CPU acceleration for pairwise operation, size: {}", values[0].len());
+    if from_equals == 1 {
+        log::info!("    --- Using CPU acceleration for pairwise operation, size: {}", values[0].len());
+    }
     // Original CPU implementation
     // time to calculate the value of the output
     let global_start = instant::Instant::now();
-
     let (mut lhs, mut rhs) = (values[0].clone(), values[1].clone());
-    log::info!("        LHS clone took: {:?}", global_start.elapsed());
+    if from_equals == 1 {
+        log::info!("        LHS, RHS clone took: {:?}", global_start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     let broadcasted_shape = get_broadcasted_shape(lhs.dims(), rhs.dims())?;
+    if from_equals == 1 {
+        log::info!("        Broadcasted shape took: {:?}", start.elapsed());
+    }
+
     let start = instant::Instant::now();
     lhs.expand(&broadcasted_shape)?;
-    log::info!("        LHS expand took: {:?}", start.elapsed());
+    if from_equals == 1 {
+        log::info!("        LHS expand took: {:?}", start.elapsed());
+    }
+
+    let start = instant::Instant::now();
     rhs.expand(&broadcasted_shape)?;
+    if from_equals == 1 {
+        log::info!("        RHS expand took: {:?}", start.elapsed());
+    }
+
+    let start = instant::Instant::now();
     if lhs.len() != rhs.len() {
         return Err(CircuitError::DimMismatch(format!(
             "pairwise {} layout",
             op.as_str()
         )));
     }
-    let start = instant::Instant::now();
+    if from_equals == 1 {
+        log::info!("        Dim mismatch took: {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     let inputs = [lhs.clone(), rhs.clone()]
         .iter()
         .enumerate()
@@ -2949,9 +2975,11 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
             Ok(res.get_inner()?)
         })
         .collect::<Result<Vec<_>, CircuitError>>()?;
-    log::info!("        Inputs took: {:?}", start.elapsed());
-    let start = instant::Instant::now();
+    if from_equals == 1 {
+        log::info!("        Inputs, Op result, Output took: {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     // Now we can assign the dot product
     // time the calc
     let op_result = match op {
@@ -2964,11 +2992,23 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
         error!("{}", e);
         halo2_proofs::plonk::Error::Synthesis
     })?;
-    log::info!("        Op result took: {:?}", start.elapsed());
+    if from_equals == 1 {
+        log::info!("        Op result took: {:?}", start.elapsed());
+    }
+
     let start = instant::Instant::now();
     let assigned_len = op_result.len();
+    if from_equals == 1 {
+        log::info!("        Assigned len took: {:?}", start.elapsed());
+    }
+
+    let start = instant::Instant::now();
     let mut output = region.assign(&config.custom_gates.output, &op_result.into())?;
-    log::info!("        Output took: {:?}", start.elapsed());
+    if from_equals == 1 {
+        log::info!("        Output took: {:?}", start.elapsed());
+    }
+
+    let start = instant::Instant::now();
     // Enable the selectors
     if !region.is_dummy() {
         (0..assigned_len)
@@ -2984,18 +3024,27 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
             .collect::<Result<Vec<_>, CircuitError>>()?;
     }
     region.increment(assigned_len);
+    if from_equals == 1 {
+        log::info!("        Increment took: {:?}", start.elapsed());
+    }
+
+    let start = instant::Instant::now();
     output.reshape(&broadcasted_shape)?;
-    log::info!("        ---CIRCUIT: Successfully reshaped output to {:?}", broadcasted_shape);
+    if from_equals == 1 {
+        log::info!("        Reshape took: {:?}", start.elapsed());
+    }
 
     let end = global_start.elapsed();
-    log::info!("    PAIRWISE: {} operation completed in {:?} (row: {})", op.as_str(), end, region.row());
-    trace!(
-        "pairwise {} layout took {:?}, row: {}",
-        op.as_str(),
-        end,
-        region.row()
-    );
-    trace!("----------------------------");
+    if from_equals == 1 {
+        log::info!("    PAIRWISE: {} operation completed in {:?} (row: {})", op.as_str(), end, region.row());
+    }
+    // trace!(
+    //     "pairwise {} layout took {:?}, row: {}",
+    //     op.as_str(),
+    //     end,
+    //     region.row()
+    // );
+    // trace!("----------------------------");
 
     Ok(output)
 }
@@ -3017,189 +3066,186 @@ fn pairwise_gpu_internal<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
     if std::any::TypeId::of::<F>() != std::any::TypeId::of::<Bn256Fr>() {
         return Err(CircuitError::UnsupportedOp); // Fall back to CPU
     }
+    log::info!("        *GPU pairwise initialization took: {:?}", global_start.elapsed());
 
+    let start = instant::Instant::now();
     // Create CUDA stream for GPU operations
     let mut stream = icicle_runtime::stream::IcicleStream::create()
         .map_err(|_| CircuitError::UnsupportedOp)?;
+    log::info!("        *GPU stream creation took: {:?}", start.elapsed());
+
     let start = instant::Instant::now();
-
     let (mut lhs, mut rhs) = (values[0].clone(), values[1].clone());
-    log::info!("        LHS clone took: {:?}", start.elapsed());
+    log::info!("        *GPU LHS, RHS clone took: {:?}", start.elapsed());
 
+    let start = instant::Instant::now();
     let broadcasted_shape = get_broadcasted_shape(lhs.dims(), rhs.dims())?;
+    log::info!("        *GPU broadcasted shape took: {:?}", start.elapsed());
+
     let start = instant::Instant::now();
     lhs.expand(&broadcasted_shape)?;
-    log::info!("        LHS expand took: {:?}", start.elapsed());
+    log::info!("        *GPU LHS expand took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
     rhs.expand(&broadcasted_shape)?;
+    log::info!("        *GPU RHS expand took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
     if lhs.len() != rhs.len() {
         return Err(CircuitError::DimMismatch(format!(
             "pairwise {} layout",
             op.as_str()
         )));
     }
+    log::info!("        *GPU dim mismatch took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
     // Use GPU acceleration for large tensors (threshold: 1000 elements)
-    let use_gpu = lhs.len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok();
-    let computed_values = if use_gpu {
-        log::info!("            GPU computation started");
+    // let use_gpu = lhs.len() > 1000 && std::env::var("USE_LAYOUT_GPU").is_ok();
+
+    // log::info!("            GPU computation started");
         // GPU-accelerated computation with proper stream management
-        let gpu_config = CircuitElementwiseConfig {
-            stream_handle: IcicleStreamHandle::from(&stream),
-            is_a_on_device: false,
-            is_b_on_device: false,
-            is_result_on_device: false,
-            is_async: true,
-        };
-
-        let start = instant::Instant::now();
-        // OPTIMIZED: Direct assignment without unnecessary clones and iterator chains
-        let mut inputs = Vec::with_capacity(2);
-        
-        // Assign first input (lhs)
-        let lhs_res = region.assign(&config.custom_gates.inputs[0], &lhs)?;
-        inputs.push(lhs_res.get_inner()?);
-        
-        // Assign second input (rhs)  
-        let rhs_res = region.assign(&config.custom_gates.inputs[1], &rhs)?;
-        inputs.push(rhs_res.get_inner()?);
-        
-        log::info!("            Inputs took: {:?}", start.elapsed());
-        // Convert ValTensor to Icicle ScalarField for GPU processing
-        use halo2_proofs::icicle::{icicle_scalars_from_c_scalars, device_vec_from_c_scalars};
-        use icicle_runtime::memory::{DeviceVec, HostOrDeviceSlice};
-        let start = instant::Instant::now();
-        let lhs_values: Vec<F> = lhs.get_felt_evals()?.iter().map(|&x| x).collect();
-        let rhs_values: Vec<F> = rhs.get_felt_evals()?.iter().map(|&x| x).collect();
-        log::info!("            LHS and RHS values took: {:?}", start.elapsed());
-        
-        // Allocate GPU memory and copy data
-        let lhs_device = device_vec_from_c_scalars(&lhs_values, &stream);
-        let rhs_device = device_vec_from_c_scalars(&rhs_values, &stream);
-        let start = instant::Instant::now();
-        
-        let gpu_result = match op {
-            BaseOp::Add => {
-                use icicle_core::circuit_elementwise::add;
-                use icicle_core::traits::FieldImpl;
-                use icicle_runtime::memory::HostSlice;
-                
-                // Allocate GPU memory for result
-                let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                // Perform GPU operation
-                add(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                // Copy result back to CPU
-                let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
-                let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
-                result_device.copy_to_host_async(&mut result_host_slice, &stream)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                result_host
-            },
-            BaseOp::Sub => {
-                use icicle_core::circuit_elementwise::sub;
-                use icicle_core::traits::FieldImpl;
-                use icicle_runtime::memory::HostSlice;
-                
-                // Allocate GPU memory for result
-                let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                // Perform GPU operation
-                sub(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                // Copy result back to CPU
-                let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
-                let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
-                result_device.copy_to_host_async(&mut result_host_slice, &stream)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                result_host
-            },
-            BaseOp::Mult => {
-                use icicle_core::circuit_elementwise::mult;
-                use icicle_core::traits::FieldImpl;
-                use icicle_runtime::memory::HostSlice;
-                
-                // Allocate GPU memory for result
-                let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                // Perform GPU operation
-                mult(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                // Copy result back to CPU
-                let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
-                let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
-                result_device.copy_to_host_async(&mut result_host_slice, &stream)
-                    .map_err(|_| CircuitError::UnsupportedOp)?;
-                
-                result_host
-            },
-            _ => return Err(CircuitError::UnsupportedOp),
-        };
-
-        log::info!("            GPU result took: {:?}", start.elapsed());
-        let start = instant::Instant::now();
-        // Convert result back to generic field F - OPTIMIZED VERSION
-        // Pre-allocate and use optimized sequential processing
-        let mut result_values = Vec::with_capacity(gpu_result.len());
-        for scalar in &gpu_result {
-            let u32_arr: [u32; 8] = (*scalar).into();
-            let t: &[<F as PrimeField>::Repr] = unsafe { std::mem::transmute(&u32_arr[..]) };
-            result_values.push(F::from_repr(t[0]).unwrap());
-        }
-        log::info!("            Result values took: {:?}", start.elapsed());
-        let start = instant::Instant::now();
-        // Convert back to ValTensor for circuit assignment - OPTIMIZED VERSION
-        // Pre-allocate capacity to avoid reallocations
-        let mut val_tensor_data = Vec::with_capacity(result_values.len());
-        for &x in &result_values {
-            val_tensor_data.push(ValType::Value(Value::known(x)));
-        }
-        let val_tensor = ValTensor::from(val_tensor_data);
-        log::info!("            ValTensor took: {:?}", start.elapsed());
-        // Synchronize and destroy CUDA stream to prevent resource leaks
-        stream.synchronize().map_err(|_| CircuitError::UnsupportedOp)?;
-        stream.destroy().map_err(|_| CircuitError::UnsupportedOp)?;
-        val_tensor
-    } else {
-        log::info!("            !!!!! CPU computation started");
-        // CPU computation - assign inputs to circuit first
-        let inputs = [lhs.clone(), rhs.clone()]
-            .iter()
-            .enumerate()
-            .map(|(i, input)| {
-                let res = region.assign(&config.custom_gates.inputs[i], input)?;
-                Ok(res.get_inner()?)
-            })
-            .collect::<Result<Vec<_>, CircuitError>>()?;
-
-        let cpu_result = match op {
-            BaseOp::Add => add(&inputs),
-            BaseOp::Sub => sub(&inputs),
-            BaseOp::Mult => mult(&inputs),
-            _ => return Err(CircuitError::UnsupportedOp),
-        }
-        .map_err(|e| {
-            log::error!("CPU: CPU operation failed: {}", e);
-            halo2_proofs::plonk::Error::Synthesis
-        })?;
-        
-        // Convert Tensor<Value<F>> to ValTensor<F> to match GPU branch
-        let val_tensor = ValTensor::from(cpu_result.iter().map(|&x| ValType::Value(x)).collect::<Vec<_>>());
-        val_tensor
+    let gpu_config = CircuitElementwiseConfig {
+        stream_handle: IcicleStreamHandle::from(&stream),
+        is_a_on_device: false,
+        is_b_on_device: false,
+        is_result_on_device: false,
+        is_async: true,
     };
+    log::info!("        *GPU gpu_config took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    // OPTIMIZED: Direct assignment without unnecessary clones and iterator chains
+    let mut inputs = Vec::with_capacity(2);
+    
+    // Assign first input (lhs)
+    let lhs_res = region.assign(&config.custom_gates.inputs[0], &lhs)?;
+    inputs.push(lhs_res.get_inner()?);
+    
+    // Assign second input (rhs)  
+    let rhs_res = region.assign(&config.custom_gates.inputs[1], &rhs)?;
+    inputs.push(rhs_res.get_inner()?);
+    log::info!("        *GPU Inputs took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    // Convert ValTensor to Icicle ScalarField for GPU processing
+    use halo2_proofs::icicle::{icicle_scalars_from_c_scalars, device_vec_from_c_scalars};
+    use icicle_runtime::memory::{DeviceVec, HostOrDeviceSlice};
+    let lhs_values: Vec<F> = lhs.get_felt_evals()?.iter().map(|&x| x).collect();
+    let rhs_values: Vec<F> = rhs.get_felt_evals()?.iter().map(|&x| x).collect();
+    log::info!("        *GPU LHS and RHS values took: {:?}", start.elapsed());
+    
+    let start = instant::Instant::now();
+    // Allocate GPU memory and copy data
+    let lhs_device = device_vec_from_c_scalars(&lhs_values, &stream);
+    let rhs_device = device_vec_from_c_scalars(&rhs_values, &stream);
+    log::info!("        *GPU LHS and RHS device vectors took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    let gpu_result = match op {
+        BaseOp::Add => {
+            use icicle_core::circuit_elementwise::add;
+            use icicle_core::traits::FieldImpl;
+            use icicle_runtime::memory::HostSlice;
+            
+            // Allocate GPU memory for result
+            let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            // Perform GPU operation
+            add(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            // Copy result back to CPU
+            let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
+            let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
+            result_device.copy_to_host_async(&mut result_host_slice, &stream)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            result_host
+        },
+        BaseOp::Sub => {
+            use icicle_core::circuit_elementwise::sub;
+            use icicle_core::traits::FieldImpl;
+            use icicle_runtime::memory::HostSlice;
+            
+            // Allocate GPU memory for result
+            let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            // Perform GPU operation
+            sub(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            // Copy result back to CPU
+            let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
+            let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
+            result_device.copy_to_host_async(&mut result_host_slice, &stream)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            result_host
+        },
+        BaseOp::Mult => {
+            use icicle_core::circuit_elementwise::mult;
+            use icicle_core::traits::FieldImpl;
+            use icicle_runtime::memory::HostSlice;
+            
+            // Allocate GPU memory for result
+            let mut result_device = DeviceVec::<icicle_bn254::curve::ScalarField>::device_malloc_async(lhs_device.len(), &stream)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            // Perform GPU operation
+            mult(&lhs_device, &rhs_device, &gpu_config, &mut result_device)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            // Copy result back to CPU
+            let mut result_host = vec![icicle_bn254::curve::ScalarField::zero(); lhs_device.len()];
+            let mut result_host_slice = HostSlice::from_mut_slice(&mut result_host);
+            result_device.copy_to_host_async(&mut result_host_slice, &stream)
+                .map_err(|_| CircuitError::UnsupportedOp)?;
+            
+            result_host
+        },
+        _ => return Err(CircuitError::UnsupportedOp),
+    };
+
+    log::info!("        *GPU GPU Op result took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    // Convert result back to generic field F - OPTIMIZED VERSION
+    // Pre-allocate and use optimized sequential processing
+    let mut result_values = Vec::with_capacity(gpu_result.len());
+    log::info!("        *GPU Result values took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    for scalar in &gpu_result {
+        let u32_arr: [u32; 8] = (*scalar).into();
+        let t: &[<F as PrimeField>::Repr] = unsafe { std::mem::transmute(&u32_arr[..]) };
+        result_values.push(F::from_repr(t[0]).unwrap());
+    }
+    log::info!("        *GPU Result values took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    // Convert back to ValTensor for circuit assignment - OPTIMIZED VERSION
+    // Pre-allocate capacity to avoid reallocations
+    let mut val_tensor_data = Vec::with_capacity(result_values.len());
+    log::info!("        *GPU ValTensor data took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
+    for &x in &result_values {
+        val_tensor_data.push(ValType::Value(Value::known(x)));
+    }
+    let computed_values = ValTensor::from(val_tensor_data);
+    log::info!("        *GPU ValTensor took: {:?}", start.elapsed());
 
     let start = instant::Instant::now();
     // Now assign the computed values to the circuit (both GPU and CPU paths)
     let assigned_len = computed_values.len();
     let mut output = region.assign(&config.custom_gates.output, &computed_values.into())?;
-    log::info!("            Assigned, took: {:?}", start.elapsed());
+    log::info!("        *GPU Assigned, took: {:?}", start.elapsed());
+
+
+    let start = instant::Instant::now();
     // Enable the selectors
     if !region.is_dummy() {
         (0..assigned_len)
@@ -3214,23 +3260,29 @@ fn pairwise_gpu_internal<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
             })
             .collect::<Result<Vec<_>, CircuitError>>()?;
     }
+    log::info!("        *GPU Enable selectors took: {:?}", start.elapsed());
+
+    let start = instant::Instant::now();
     region.increment(assigned_len);
+    log::info!("        *GPU Increment took: {:?}", start.elapsed());
 
+    let start = instant::Instant::now();
     output.reshape(&broadcasted_shape)?;
+    log::info!("        *GPU Reshape took: {:?}", start.elapsed());
 
+    let start = instant::Instant::now();
     // Synchronize and cleanup CUDA stream
     stream.synchronize().map_err(|_| CircuitError::UnsupportedOp)?;
     stream.destroy().map_err(|_| CircuitError::UnsupportedOp)?;
+    log::info!("        *GPU Stream destroy took: {:?}", start.elapsed());
 
     let end = global_start.elapsed();
     log::info!(
-        "       ---pairwise_gpu {} layout took {:?} (GPU: {}, row: {})",
+        "   *PAIRWISE GPU: {} operation completed in {:?} (row: {})",
         op.as_str(),
         end,
-        use_gpu,
         region.row()
     );
-    trace!("----------------------------");
 
     Ok(output)
 }
@@ -3363,7 +3415,7 @@ pub fn greater<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     lhs.expand(&broadcasted_shape)?;
     rhs.expand(&broadcasted_shape)?;
 
-    let diff = pairwise(config, region, &[lhs, rhs], BaseOp::Sub)?;
+    let diff = pairwise(config, region, &[lhs, rhs], BaseOp::Sub, 0)?;
     let sign = sign(config, region, &[diff])?;
     let eq = equals(config, region, &[sign, create_unit_tensor(1)])?;
     Ok(eq)
@@ -3413,6 +3465,7 @@ pub fn greater_equal<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[lhs.clone(), create_unit_tensor(1)],
         BaseOp::Add,
+        0,
     )?;
 
     greater(config, region, &[lhs_plus_one, rhs])
@@ -3597,7 +3650,7 @@ pub fn and<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let a = boolean_identity(config, region, &[values[0].clone()], true)?;
     let b = boolean_identity(config, region, &[values[1].clone()], true)?;
 
-    let res = pairwise(config, region, &[a, b], BaseOp::Mult)?;
+    let res = pairwise(config, region, &[a, b], BaseOp::Mult, 0)?;
 
     Ok(res)
 }
@@ -3743,8 +3796,8 @@ pub fn equals<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     region: &mut RegionCtx<F>,
     values: &[ValTensor<F>; 2],
 ) -> Result<ValTensor<F>, CircuitError> {
-    let diff = pairwise(config, region, values, BaseOp::Sub)?;
-    equals_zero(config, region, &[diff])
+    let diff = pairwise(config, region, values, BaseOp::Sub, 1)?;
+    equals_zero(config, region, &[diff], 1)
 }
 
 /// Checks if each element in a tensor equals zero, returning a boolean tensor.
@@ -3797,39 +3850,76 @@ pub(crate) fn equals_zero<F: PrimeField + TensorType + PartialOrd + std::hash::H
     config: &BaseConfig<F>,
     region: &mut RegionCtx<F>,
     values: &[ValTensor<F>; 1],
+    from_equals: usize,
 ) -> Result<ValTensor<F>, CircuitError> {
+    let start = instant::Instant::now();
     let values = values[0].clone();
+    if from_equals == 1 {
+        log::info!("  equals_zero 1 : [clone] value clone took {:?}", start.elapsed());
+    }
 
+
+    let start = instant::Instant::now();
     // Get multiplicative inverse of each value (special handling for zero)
     let values_inverse = values.inverse()?;
+    if from_equals == 1 {
+        log::info!("  equals_zero 2 : [inverse] values inverse took {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     // Multiply each value by its inverse - this equals 1 for non-zero values
     let product_values_and_invert = pairwise(
         config,
         region,
         &[values.clone(), values_inverse],
         BaseOp::Mult,
+        from_equals,
     )?;
+    if from_equals == 1 {
+        log::info!("  equals_zero 3 : [pairwise] product values and inverse took {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     // Create constant tensor of 1s
     let ones = create_unit_tensor(1);
+    if from_equals == 1 {
+        log::info!("  equals_zero 4 : [create_unit_tensor] ones took {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     // Subtract from 1: result is 0 for non-zero inputs, 1 for zero inputs
     let output = pairwise(
         config,
         region,
         &[ones, product_values_and_invert],
         BaseOp::Sub,
+        from_equals,
     )?;
+    if from_equals == 1 {
+        log::info!("  equals_zero 5 : [pairwise] subtract from 1 took {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     // Verify correctness: output * input must equal 0
     // (If input is 0, output is 1, so product is 0)
     // (If input is non-zero, output is 0, so product is 0)
-    let prod_check = pairwise(config, region, &[values, output.clone()], BaseOp::Mult)?;
+    let prod_check = pairwise(config, region, &[values, output.clone()], BaseOp::Mult, from_equals)?;
+    if from_equals == 1 {
+        log::info!("  equals_zero 6 : [pairwise] multiply values and output took {:?}", start.elapsed());
+    }
 
+    let start = instant::Instant::now();
     // Enforce the product check
     let zero_tensor = create_zero_tensor(prod_check.len());
+    if from_equals == 1 {
+        log::info!("  equals_zero 7 : [create_zero_tensor] zero tensor took {:?}", start.elapsed());
+    }
+
+    let start = instant::Instant::now();
     enforce_equality(config, region, &[prod_check, zero_tensor])?;
+    if from_equals == 1 {
+        log::info!("  equals_zero 8 : [enforce_equality] enforce equality took {:?}", start.elapsed());
+    }
 
     Ok(output)
 }
@@ -3920,6 +4010,7 @@ pub fn xor<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[lhs_and_rhs_not, lhs_not_and_rhs],
         BaseOp::Add,
+        0,
     )?;
 
     Ok(res)
@@ -4084,13 +4175,13 @@ pub fn iff<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     // make sure mask is boolean
     let assigned_mask = boolean_identity(config, region, &[mask.clone()], true)?;
 
-    let one_minus_mask = pairwise(config, region, &[unit, assigned_mask.clone()], BaseOp::Sub)?;
+    let one_minus_mask = pairwise(config, region, &[unit, assigned_mask.clone()], BaseOp::Sub, 0)?;
 
-    let masked_a = pairwise(config, region, &[a.clone(), assigned_mask], BaseOp::Mult)?;
+    let masked_a = pairwise(config, region, &[a.clone(), assigned_mask], BaseOp::Mult, 0)?;
 
-    let masked_b = pairwise(config, region, &[b.clone(), one_minus_mask], BaseOp::Mult)?;
+    let masked_b = pairwise(config, region, &[b.clone(), one_minus_mask], BaseOp::Mult, 0)?;
 
-    let res = pairwise(config, region, &[masked_a, masked_b], BaseOp::Add)?;
+    let res = pairwise(config, region, &[masked_a, masked_b], BaseOp::Add, 0)?;
 
     Ok(res)
 }
@@ -4128,7 +4219,7 @@ pub fn neg<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     values: &[ValTensor<F>; 1],
 ) -> Result<ValTensor<F>, CircuitError> {
     let nil = create_zero_tensor(1);
-    pairwise(config, region, &[nil, values[0].clone()], BaseOp::Sub)
+    pairwise(config, region, &[nil, values[0].clone()], BaseOp::Sub, 0)
 }
 
 /// Applies sum pooling over ND tensor of shape B x C x D1 x D2 x ... x DN.
@@ -4900,7 +4991,7 @@ pub fn conv<
             };
 
             let bias = values[2].get_single_elem(bias_index)?;
-            res = pairwise(config, region, &[res, bias], BaseOp::Add)?;
+            res = pairwise(config, region, &[res, bias], BaseOp::Add, 0)?;
         }
         region.flush()?;
 
@@ -4932,7 +5023,7 @@ pub(crate) fn pow<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let mut t = values[0].clone();
 
     for _ in 1..exponent {
-        t = pairwise(config, region, &[t, values[0].clone()], BaseOp::Mult)?;
+        t = pairwise(config, region, &[t, values[0].clone()], BaseOp::Mult, 0)?;
     }
 
     Ok(t)
@@ -4953,7 +5044,7 @@ pub(crate) fn rescale<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>
         }
 
         let multiplier = create_constant_tensor(F::from(scales[i].1 as u64), 1);
-        let scaled_input = pairwise(config, region, &[ri.clone(), multiplier], BaseOp::Mult)?;
+        let scaled_input = pairwise(config, region, &[ri.clone(), multiplier], BaseOp::Mult, 0)?;
         rescaled_inputs.push(scaled_input);
     }
 
@@ -5636,11 +5727,12 @@ pub fn max_comp<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[values[0].clone(), is_greater],
         BaseOp::Mult,
+        0,
     )?;
 
-    let max_val_p2 = pairwise(config, region, &[values[1].clone(), is_less], BaseOp::Mult)?;
+    let max_val_p2 = pairwise(config, region, &[values[1].clone(), is_less], BaseOp::Mult, 0)?;
 
-    pairwise(config, region, &[max_val_p1, max_val_p2], BaseOp::Add)
+    pairwise(config, region, &[max_val_p1, max_val_p2], BaseOp::Add, 0)
 }
 
 /// Min comp layout
@@ -5682,16 +5774,17 @@ pub fn min_comp<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let is_greater = greater(config, region, values)?;
     let is_less = not(config, region, &[is_greater.clone()])?;
 
-    let min_val_p1 = pairwise(config, region, &[values[0].clone(), is_less], BaseOp::Mult)?;
+    let min_val_p1 = pairwise(config, region, &[values[0].clone(), is_less], BaseOp::Mult, 0)?;
 
     let min_val_p2 = pairwise(
         config,
         region,
         &[values[1].clone(), is_greater],
         BaseOp::Mult,
+        0,
     )?;
 
-    pairwise(config, region, &[min_val_p1, min_val_p2], BaseOp::Add)
+    pairwise(config, region, &[min_val_p1, min_val_p2], BaseOp::Add, 0)
 }
 
 /// max layout
@@ -5786,7 +5879,7 @@ pub fn floor<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             sliced_input.flatten();
             let last_elem = sliced_input.last()?;
 
-            let last_elem_is_zero = equals_zero(config, region, &[last_elem.clone()])?;
+            let last_elem_is_zero = equals_zero(config, region, &[last_elem.clone()], 0)?;
             let last_elem_is_not_zero = not(config, region, &[last_elem_is_zero.clone()])?;
 
             let sign = sliced_input.first()?;
@@ -5807,6 +5900,7 @@ pub fn floor<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
                     is_negative_and_not_zero.clone(),
                 ],
                 BaseOp::Add,
+                0,
             )?;
 
             let mut inner_tensor = sliced_input.get_inner_tensor()?.clone();
@@ -5899,7 +5993,7 @@ pub fn ceil<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             sliced_input.flatten();
             let last_elem = sliced_input.last()?;
 
-            let last_elem_is_zero = equals_zero(config, region, &[last_elem.clone()])?;
+            let last_elem_is_zero = equals_zero(config, region, &[last_elem.clone()], 0)?;
             let last_elem_is_not_zero = not(config, region, &[last_elem_is_zero.clone()])?;
 
             let sign = sliced_input.first()?;
@@ -5920,6 +6014,7 @@ pub fn ceil<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
                     is_positive_and_not_zero.clone(),
                 ],
                 BaseOp::Add,
+                0,
             )?;
 
             let mut inner_tensor = sliced_input.get_inner_tensor()?.clone();
@@ -6045,6 +6140,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[claimed_output.clone(), unit.clone()],
         BaseOp::Sub,
+        0,
     )?;
 
     // now add 1 to the claimed output
@@ -6053,6 +6149,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[claimed_output.clone(), unit.clone()],
         BaseOp::Add,
+        0,
     )?;
 
     // prior power of 2 is less than claimed output
@@ -6076,6 +6173,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[input.clone(), pow2_of_claimed_output.clone()],
         BaseOp::Sub,
+        0,
     )?;
 
     let abs_distance_to_claimed = abs(config, region, &[distance_to_claimed.clone()])?;
@@ -6137,6 +6235,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[pow2_of_claimed_output.clone(), prior_pow2.clone()],
         BaseOp::Sub,
+        0,
     )?;
 
     let pow2_next_to_claimed_distance = pairwise(
@@ -6144,6 +6243,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[next_pow2.clone(), pow2_of_claimed_output.clone()],
         BaseOp::Sub,
+        0,
     )?;
 
     let recip_pow2_prior_to_claimed_distance = recip(
@@ -6163,6 +6263,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             distance_to_claimed.clone(),
         ],
         BaseOp::Mult,
+        0,
     )?;
 
     let gated_prior_interpolated_distance = pairwise(
@@ -6173,6 +6274,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             sign_of_distance_to_claimed_is_negative.clone(),
         ],
         BaseOp::Mult,
+        0,
     )?;
 
     let recip_next_to_claimed_distance = recip(
@@ -6192,6 +6294,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             distance_to_claimed.clone(),
         ],
         BaseOp::Mult,
+        0,
     )?;
 
     let gated_next_interpolated_distance = pairwise(
@@ -6202,6 +6305,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             sign_of_distance_to_claimed_is_positive.clone(),
         ],
         BaseOp::Mult,
+        0,
     )?;
 
     let scaled_claimed_output = pairwise(
@@ -6209,6 +6313,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         region,
         &[claimed_output.clone(), triple_scaled_as_felt_tensor],
         BaseOp::Mult,
+        0,
     )?;
 
     let claimed_output = pairwise(
@@ -6219,6 +6324,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             gated_prior_interpolated_distance.clone(),
         ],
         BaseOp::Add,
+        0,
     )?;
 
     let claimed_output = pairwise(
@@ -6229,10 +6335,11 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
             gated_next_interpolated_distance.clone(),
         ],
         BaseOp::Add,
+        0,
     )?;
 
     // now multiply the claimed output by ln2
-    pairwise(config, region, &[claimed_output, ln2_tensor], BaseOp::Mult)
+    pairwise(config, region, &[claimed_output, ln2_tensor], BaseOp::Mult, 0)
 }
 
 /// round layout
@@ -6354,6 +6461,7 @@ pub fn round<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
                     conditions_for_increment.clone(),
                 ],
                 BaseOp::Add,
+                0,
             )?;
 
             let mut inner_tensor = sliced_input.get_inner_tensor()?.clone();
@@ -6499,6 +6607,7 @@ pub fn round_half_to_even<F: PrimeField + TensorType + PartialOrd + std::hash::H
                     is_odd_and_equal_to_midway_or_greater_than_midway.clone(),
                 ],
                 BaseOp::Add,
+                0,
             )?;
 
             let mut inner_tensor = sliced_input.get_inner_tensor()?.clone();
@@ -6627,7 +6736,7 @@ pub(crate) fn recompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
     let prod_recomp = einsum(config, region, &[rest.clone(), bases], &equation)?;
 
     // Multiply by the sign to get the final value
-    let mut signed_recomp = pairwise(config, region, &[prod_recomp, sign], BaseOp::Mult)?;
+    let mut signed_recomp = pairwise(config, region, &[prod_recomp, sign], BaseOp::Mult, 0)?;
 
     // Reshape the result to match the original dimensions
     signed_recomp.reshape(&first_dims)?;
@@ -6748,9 +6857,9 @@ pub(crate) fn decompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
 
     // isZero(input) * sign == 0.
     {
-        let is_zero = equals_zero(config, region, &[input.clone()])?;
+        let is_zero = equals_zero(config, region, &[input.clone()], 0)?;
         // take the product of the sign and is_zero
-        let sign_is_zero = pairwise(config, region, &[sign.clone(), is_zero], BaseOp::Mult)?;
+        let sign_is_zero = pairwise(config, region, &[sign.clone(), is_zero], BaseOp::Mult, 0)?;
         // constrain the sign_is_zero to be 0
         enforce_equality(
             config,
@@ -6775,7 +6884,7 @@ pub(crate) fn decompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
 
     let prod_decomp = einsum(config, region, &[rest.clone(), bases], &equation)?;
 
-    let signed_decomp = pairwise(config, region, &[prod_decomp, sign], BaseOp::Mult)?;
+    let signed_decomp = pairwise(config, region, &[prod_decomp, sign], BaseOp::Mult, 0)?;
 
     enforce_equality(config, region, &[input.clone(), signed_decomp])?;
 
@@ -6802,7 +6911,7 @@ pub(crate) fn abs<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 ) -> Result<ValTensor<F>, CircuitError> {
     let sign = sign(config, region, values)?;
 
-    pairwise(config, region, &[values[0].clone(), sign], BaseOp::Mult)
+    pairwise(config, region, &[values[0].clone(), sign], BaseOp::Mult, 0)
 }
 
 pub(crate) fn leaky_relu<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
@@ -6824,6 +6933,7 @@ pub(crate) fn leaky_relu<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
         region,
         &[values[0].clone(), relu_mask.clone()],
         BaseOp::Mult,
+        0,
     )?;
 
     if alpha.0 == 0. {
@@ -6836,7 +6946,7 @@ pub(crate) fn leaky_relu<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
 
     let scale_constant = create_constant_tensor(F::from(2_i32.pow(*input_scale as u32) as u64), 1);
 
-    let rescaled_positive = pairwise(config, region, &[positive, scale_constant], BaseOp::Mult)?;
+    let rescaled_positive = pairwise(config, region, &[positive, scale_constant], BaseOp::Mult, 0)?;
 
     let neg_mask = not(config, region, &[relu_mask])?;
 
@@ -6848,16 +6958,17 @@ pub(crate) fn leaky_relu<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
 
     let alpha_tensor = create_constant_tensor(quantized_alpha[0], 1);
 
-    let scaled_neg_mask = pairwise(config, region, &[neg_mask, alpha_tensor], BaseOp::Mult)?;
+    let scaled_neg_mask = pairwise(config, region, &[neg_mask, alpha_tensor], BaseOp::Mult, 0)?;
 
     let neg_part = pairwise(
         config,
         region,
         &[values[0].clone(), scaled_neg_mask],
         BaseOp::Mult,
+        0,
     )?;
 
-    pairwise(config, region, &[rescaled_positive, neg_part], BaseOp::Add)
+    pairwise(config, region, &[rescaled_positive, neg_part], BaseOp::Add, 0)
 }
 
 fn multi_dim_axes_op<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
@@ -7013,7 +7124,7 @@ pub(crate) fn percent<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>
         eps,
     )?;
     // product of num * (1 / denom) = input_scale * output_scale
-    pairwise(config, region, &[input, inv_denom], BaseOp::Mult)
+    pairwise(config, region, &[input, inv_denom], BaseOp::Mult, 0)
 }
 
 /// Applies softmax
@@ -7051,7 +7162,7 @@ pub fn softmax<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     // get the max then subtract it
     let max_val = max(config, region, values)?;
     // rebase the input to 0
-    let sub = pairwise(config, region, &[values[0].clone(), max_val], BaseOp::Sub)?;
+    let sub = pairwise(config, region, &[values[0].clone(), max_val], BaseOp::Sub, 0)?;
     // elementwise exponential
     let ex = nonlinearity(
         config,

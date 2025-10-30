@@ -340,10 +340,10 @@ impl<
                 *data_format,
                 *kernel_format,
             )?,
-            PolyOp::Add => layouts::pairwise(config, region, values[..].try_into()?, BaseOp::Add)?,
-            PolyOp::Sub => layouts::pairwise(config, region, values[..].try_into()?, BaseOp::Sub)?,
+            PolyOp::Add => layouts::pairwise(config, region, values[..].try_into()?, BaseOp::Add, 0)?,
+            PolyOp::Sub => layouts::pairwise(config, region, values[..].try_into()?, BaseOp::Sub, 0)?,
             PolyOp::Mult => {
-                layouts::pairwise(config, region, values[..].try_into()?, BaseOp::Mult)?
+                layouts::pairwise(config, region, values[..].try_into()?, BaseOp::Mult, 0)?
             }
             PolyOp::Identity { .. } => {
                 layouts::identity(config, region, values[..].try_into()?, false)?
@@ -375,6 +375,7 @@ impl<
         let duration_ms = duration.as_secs_f64() * 1000.0;
         
         // Log detailed timing for operations that take significant time
+        info!(" ---- POLY_OP {} ended ----", op_name);
         if duration_ms > 1.0 {
             info!("[POLY_OP] {} took {:.3}ms (inputs: {:?}, total_elements: {})", 
                   op_name, duration_ms, input_sizes, total_input_elements);
