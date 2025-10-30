@@ -253,7 +253,7 @@ pub(crate) fn div<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         )?
         .into()
     };
-    claimed_output.reshape(input_dims)?;
+    if claimed_output.dims() != input_dims { claimed_output.reshape(input_dims)?; }
     // implicitly check if the prover provided output is within range
     let claimed_output = identity(config, region, &[claimed_output], true)?;
 
@@ -335,7 +335,7 @@ pub(crate) fn recip<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         )?
         .into()
     };
-    claimed_output.reshape(input_dims)?;
+    if claimed_output.dims() != input_dims { claimed_output.reshape(input_dims)?; }
 
     // implicitly check if the prover provided output is within range
     let claimed_output = identity(config, region, &[claimed_output], true)?;
@@ -382,7 +382,7 @@ pub(crate) fn recip<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     is_opt = pairwise(config, region, &[is_opt, equal_zero_mask], BaseOp::Add, 0)?;
 
     let mut comparison_unit = create_constant_tensor(F::ONE, is_opt.len());
-    comparison_unit.reshape(is_opt.dims())?;
+    if comparison_unit.dims() != is_opt.dims() { comparison_unit.reshape(is_opt.dims())?; }
     // assert that the result is 1
     enforce_equality(config, region, &[is_opt, comparison_unit])?;
 
@@ -437,7 +437,7 @@ pub fn sqrt<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
         )?
         .into()
     };
-    claimed_output.reshape(input_dims)?;
+    if claimed_output.dims() != input_dims { claimed_output.reshape(input_dims)?; }
     // force the output to be positive or zero, also implicitly checks that the output is in range
     let claimed_output = abs(config, region, &[claimed_output.clone()])?;
     // rescaled input
@@ -455,7 +455,7 @@ pub fn sqrt<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let is_opt = optimum_convex_function(config, region, &claimed_output, err_func)?;
 
     let mut comparison_unit = create_constant_tensor(F::ONE, is_opt.len());
-    comparison_unit.reshape(is_opt.dims())?;
+    if comparison_unit.dims() != is_opt.dims() { comparison_unit.reshape(is_opt.dims())?; }
 
     // assert that the result is 1
     enforce_equality(config, region, &[is_opt, comparison_unit])?;
@@ -1782,7 +1782,7 @@ pub(crate) fn gather<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let (input, mut index_clone) = (values[0].clone(), values[1].clone());
     index_clone.flatten();
     if index_clone.is_singleton() {
-        index_clone.reshape(&[1])?;
+        if index_clone.dims() != &[1] { index_clone.reshape(&[1])?; }
     }
 
     // Calculate the output tensor size
@@ -1795,7 +1795,7 @@ pub(crate) fn gather<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
 
     let mut output = select(config, region, &[input, linear_index])?;
 
-    output.reshape(&output_size)?;
+    if output.dims() != &output_size { output.reshape(&output_size)?; }
 
     Ok(output)
 }
@@ -1818,7 +1818,7 @@ pub(crate) fn gather_elements<F: PrimeField + TensorType + PartialOrd + std::has
 
     let mut output = select(config, region, &[input, linear_index.clone()])?;
 
-    output.reshape(&output_size)?;
+    if output.dims() != &output_size { output.reshape(&output_size)?; }
 
     Ok((output, linear_index))
 }
@@ -1867,7 +1867,7 @@ pub(crate) fn gather_nd<F: PrimeField + TensorType + PartialOrd + std::hash::Has
 
     let mut output = select(config, region, &[input, linear_index.clone()])?;
 
-    output.reshape(&output_size)?;
+    if output.dims() != &output_size { output.reshape(&output_size)?; }
 
     Ok((output, linear_index))
 }
@@ -2022,7 +2022,8 @@ pub(crate) fn linearize_nd_index<F: PrimeField + TensorType + PartialOrd + std::
         let slice: Vec<Range<usize>> = coord.iter().map(|x| *x..*x + 1).collect::<Vec<_>>();
 
         let mut index_slice = index.get_slice(&slice)?;
-        index_slice.reshape(&index_dims[batch_dims..])?;
+        let want = &index_dims[batch_dims..];
+        if index_slice.dims() != want { index_slice.reshape(want)?; }
 
         // expand the index to the full dims by iterating over the rest of the dims and inserting constants
         // eg in the case
@@ -2297,7 +2298,7 @@ pub(crate) fn scatter_elements<F: PrimeField + TensorType + PartialOrd + std::ha
     // assign the claimed output
     let mut claimed_output = region.assign(&config.custom_gates.output, &claimed_output)?;
     region.increment(claimed_output.len());
-    claimed_output.reshape(input.dims())?;
+    if claimed_output.dims() != input.dims() { claimed_output.reshape(input.dims())?; }
 
     // scatter elements is the inverse of gather elements
     let (gather_src, linear_index) = gather_elements(
@@ -2334,7 +2335,7 @@ pub(crate) fn scatter_elements<F: PrimeField + TensorType + PartialOrd + std::ha
         &[full_index_set, input.clone()],
     )?;
 
-    claimed_output.reshape(input.dims())?;
+    if claimed_output.dims() != input.dims() { claimed_output.reshape(input.dims())?; }
 
     Ok(claimed_output)
 }
@@ -2376,7 +2377,7 @@ pub(crate) fn scatter_nd<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
     // assign the claimed output
     let mut claimed_output = region.assign(&config.custom_gates.output, &claimed_output)?;
     region.increment(claimed_output.len());
-    claimed_output.reshape(input.dims())?;
+    if claimed_output.dims() != input.dims() { claimed_output.reshape(input.dims())?; }
 
     // scatter elements is the inverse of gather elements
     let (gather_src, linear_index) =
@@ -2412,7 +2413,7 @@ pub(crate) fn scatter_nd<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
         &[full_index_set, input.clone()],
     )?;
 
-    claimed_output.reshape(input.dims())?;
+    if claimed_output.dims() != input.dims() { claimed_output.reshape(input.dims())?; }
 
     Ok(claimed_output)
 }
@@ -2944,7 +2945,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     if lhs.dims() != &broadcasted_shape {
-    lhs.expand(&broadcasted_shape)?;
+    if lhs.dims() != &broadcasted_shape { lhs.expand(&broadcasted_shape)?; }
     }
     if from_equals == 1 {
         log::info!("        LHS expand took: {:?}", start.elapsed());
@@ -2952,7 +2953,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     if rhs.dims() != &broadcasted_shape {
-    rhs.expand(&broadcasted_shape)?;
+    if rhs.dims() != &broadcasted_shape { rhs.expand(&broadcasted_shape)?; }
     }
     if from_equals == 1 {
         log::info!("        RHS expand took: {:?}", start.elapsed());
@@ -3024,17 +3025,15 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
     let start = instant::Instant::now();
     // Enable the selectors
     if !region.is_dummy() {
-        (0..assigned_len)
-            .map(|i| {
-                let (x, y, z) =
-                    config.custom_gates.inputs[0].cartesian_coord(region.linear_coord() + i);
-                let selector = config.custom_gates.selectors.get(&(op.clone(), x, y));
-
-                region.enable(selector, z)?;
-
-                Ok(())
-            })
-            .collect::<Result<Vec<_>, CircuitError>>()?;
+        let base = region.linear_coord();
+        for i in 0..assigned_len {
+            let (x, y, z) = config
+                .custom_gates
+                .inputs[0]
+                .cartesian_coord(base + i);
+            let selector = config.custom_gates.selectors.get(&(op.clone(), x, y));
+            region.enable(selector, z)?;
+        }
     }
     region.increment(assigned_len);
     if from_equals == 1 {
@@ -3043,7 +3042,7 @@ pub(crate) fn pairwise<F: PrimeField + TensorType + PartialOrd + std::hash::Hash
 
     let start = instant::Instant::now();
     if output.dims() != &broadcasted_shape {
-    output.reshape(&broadcasted_shape)?;
+    if output.dims() != &broadcasted_shape { output.reshape(&broadcasted_shape)?; }
     }
     if from_equals == 1 {
         log::info!("        Reshape took: {:?}", start.elapsed());
@@ -3263,17 +3262,15 @@ fn pairwise_gpu_internal<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
     let start = instant::Instant::now();
     // Enable the selectors
     if !region.is_dummy() {
-        (0..assigned_len)
-            .map(|i| {
-                let (x, y, z) =
-                    config.custom_gates.inputs[0].cartesian_coord(region.linear_coord() + i);
-                let selector = config.custom_gates.selectors.get(&(op.clone(), x, y));
-
-                region.enable(selector, z)?;
-
-                Ok(())
-            })
-            .collect::<Result<Vec<_>, CircuitError>>()?;
+        let base = region.linear_coord();
+        for i in 0..assigned_len {
+            let (x, y, z) = config
+                .custom_gates
+                .inputs[0]
+                .cartesian_coord(base + i);
+            let selector = config.custom_gates.selectors.get(&(op.clone(), x, y));
+            region.enable(selector, z)?;
+        }
     }
     log::info!("        *GPU Enable selectors took: {:?}", start.elapsed());
 
@@ -3351,7 +3348,7 @@ pub(crate) fn expand<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     shape: &[usize],
 ) -> Result<ValTensor<F>, CircuitError> {
     let mut assigned_input = region.assign(&config.custom_gates.inputs[0], &values[0])?;
-    assigned_input.expand(shape)?;
+    if assigned_input.dims() != shape { assigned_input.expand(shape)?; }
     region.increment(assigned_input.len());
     Ok(assigned_input)
 }
@@ -4287,7 +4284,7 @@ pub fn sumpool<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     if data_format.has_no_batch() {
         let mut dims = image.dims().to_vec();
         dims.insert(0, 1);
-        image.reshape(&dims)?;
+        if image.dims() != &dims { image.reshape(&dims)?; }
     }
 
     let batch_size = image.dims()[0];
@@ -4298,7 +4295,7 @@ pub fn sumpool<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let mut kernel = config.get_or_make_ones(kernel_len);
     let mut kernel_dims = vec![1, 1];
     kernel_dims.extend(kernel_shape);
-    kernel.reshape(&kernel_dims)?;
+    if kernel.dims() != &kernel_dims { kernel.reshape(&kernel_dims)?; }
 
     let kernel = region.assign(&config.custom_gates.inputs[1], &kernel)?;
     region.increment(kernel.len());
@@ -4335,7 +4332,10 @@ pub fn sumpool<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let mut last_elem = res[1..]
         .iter()
         .try_fold(res[0].clone(), |acc, elem| acc.concat(elem.clone()))?;
-    last_elem.reshape(&[&[batch_size, image_channels], shape].concat())?;
+    {
+        let want = [&[batch_size, image_channels][..], &shape[..]].concat();
+        if last_elem.dims() != &want { last_elem.reshape(&want)?; }
+    }
 
     if normalized {
         last_elem = div(config, region, &[last_elem], F::from(kernel_len as u64))?;
@@ -4387,7 +4387,7 @@ pub fn max_pool<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     if data_format.has_no_batch() {
         let mut dims = image.dims().to_vec();
         dims.insert(0, 1);
-        image.reshape(&dims)?;
+        if image.dims() != &dims { image.reshape(&dims)?; }
     }
 
     let image_dims = image.dims();
@@ -4733,19 +4733,22 @@ pub fn deconv<
     for (i, j) in channel_coord {
         let channel = working_kernel.get_slice(&[i..i + 1, j..j + 1])?;
         let mut channel = Tensor::from(channel.get_inner_tensor()?.clone().into_iter().rev());
-        channel.reshape(&working_kernel.dims()[2..])?;
+        {
+            let want = &working_kernel.dims()[2..];
+            if channel.dims() != want { channel.reshape(want)?; }
+        }
         inverted_kernels.push(channel);
     }
 
     let mut deconv_kernel =
         Tensor::new(Some(&inverted_kernels), &[inverted_kernels.len()])?.combine()?;
-    deconv_kernel.reshape(working_kernel.dims())?;
+    if deconv_kernel.dims() != working_kernel.dims() { deconv_kernel.reshape(working_kernel.dims())?; }
 
     // Handle tensorflow-style input/output channel ordering
     if working_kernel.dims()[0] == sliced_expanded_image.dims()[1] {
         let mut dims = deconv_kernel.dims().to_vec();
         dims.swap(0, 1);
-        deconv_kernel.reshape(&dims)?;
+        if deconv_kernel.dims() != &dims { deconv_kernel.reshape(&dims)?; }
     }
 
     // Prepare inputs for convolution
@@ -4910,7 +4913,7 @@ pub fn conv<
     if data_format.has_no_batch() {
         let mut dim = working_image.dims().to_vec();
         dim.insert(0, 1);
-        working_image.reshape(&dim)?;
+        if working_image.dims() != &dim { working_image.reshape(&dim)?; }
     }
 
     let image_dims = working_image.dims();
@@ -5023,7 +5026,7 @@ pub fn conv<
     // Reshape output
     let mut dims = vec![batch_size, output_channels];
     dims.extend(slides.iter().cloned());
-    output.reshape(&dims)?;
+    if output.dims() != &dims { output.reshape(&dims)?; }
 
     // Convert output back to requested format
     let mut final_output: ValTensor<F> = output.into();
@@ -5076,7 +5079,7 @@ pub(crate) fn reshape<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>
     new_dims: &[usize],
 ) -> Result<ValTensor<F>, CircuitError> {
     let mut t = values[0].clone();
-    t.reshape(new_dims)?;
+    if t.dims() != new_dims { t.reshape(new_dims)?; }
     Ok(t)
 }
 
@@ -5607,7 +5610,7 @@ pub(crate) fn nonlinearity<F: PrimeField + TensorType + PartialOrd + std::hash::
 
     region.increment(assigned_len);
 
-    output.reshape(x.dims())?;
+    if output.dims() != x.dims() { output.reshape(x.dims())?; }
 
     let elapsed = timer.elapsed();
     trace!(
@@ -6229,7 +6232,7 @@ pub fn ln<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     )?;
 
     let mut comparison_unit = create_constant_tensor(integer_rep_to_felt(1), is_closest.len());
-    comparison_unit.reshape(is_closest.dims())?;
+    if comparison_unit.dims() != is_closest.dims() { comparison_unit.reshape(is_closest.dims())?; }
     let assigned_unit = region.assign(&config.custom_gates.inputs[1], &comparison_unit)?;
 
     enforce_equality(config, region, &[is_closest, assigned_unit])?;
@@ -6496,7 +6499,7 @@ pub fn round<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     region.apply_in_loop(&mut incremented_tensor, inner_loop_function)?;
 
     let mut incremented_tensor = incremented_tensor.combine()?;
-    incremented_tensor.reshape(&dims)?;
+    if incremented_tensor.dims() != &dims { incremented_tensor.reshape(&dims)?; }
 
     recompose(
         config,
@@ -6644,7 +6647,7 @@ pub fn round_half_to_even<F: PrimeField + TensorType + PartialOrd + std::hash::H
     region.apply_in_loop(&mut incremented_tensor, inner_loop_function)?;
 
     let mut incremented_tensor = incremented_tensor.combine()?;
-    incremented_tensor.reshape(&dims)?;
+    if incremented_tensor.dims() != &dims { incremented_tensor.reshape(&dims)?; }
 
     recompose(
         config,
@@ -6709,9 +6712,7 @@ pub(crate) fn recompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
     }
 
     // Handle singleton tensors
-    if input.is_singleton() {
-        input.reshape(&[1])?;
-    }
+    if input.is_singleton() { if input.dims() != &[1] { input.reshape(&[1])?; } }
 
     // Create tensor of base powers: [base^(n-1), base^(n-2), ..., base^0]
     let mut bases: ValTensor<F> = Tensor::from({
@@ -6734,7 +6735,7 @@ pub(crate) fn recompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
     // Reshape bases tensor to match input dimensions except the last one
     let mut bases_dims = first_dims.clone();
     bases_dims.push(n);
-    bases.reshape(&bases_dims)?;
+    if bases.dims() != &bases_dims { bases.reshape(&bases_dims)?; }
 
     // Construct einsum equation for dot product of digits with base powers
     // This creates a formula like "ij,ij->i" for arbitrary tensor dimensions
@@ -6758,7 +6759,7 @@ pub(crate) fn recompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
     let mut signed_recomp = pairwise(config, region, &[prod_recomp, sign], BaseOp::Mult, 0)?;
 
     // Reshape the result to match the original dimensions
-    signed_recomp.reshape(&first_dims)?;
+    if signed_recomp.dims() != &first_dims { signed_recomp.reshape(&first_dims)?; }
 
     Ok(signed_recomp.into())
 }
@@ -6821,9 +6822,7 @@ pub(crate) fn decompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
     }
 
     // to force the bases to be assigned
-    if input.is_singleton() {
-        input.reshape(&[1])?;
-    }
+    if input.is_singleton() { if input.dims() != &[1] { input.reshape(&[1])?; } }
 
     let mut bases: ValTensor<F> = Tensor::from({
         (0..input.len())
@@ -6844,7 +6843,7 @@ pub(crate) fn decompose<F: PrimeField + TensorType + PartialOrd + std::hash::Has
 
     let mut bases_dims = input.dims().to_vec();
     bases_dims.push(*n);
-    bases.reshape(&bases_dims)?;
+    if bases.dims() != &bases_dims { bases.reshape(&bases_dims)?; }
 
     let mut decomposed_dims = input.dims().to_vec();
     decomposed_dims.push(*n + 1);
@@ -6918,7 +6917,7 @@ pub(crate) fn sign<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>(
     let mut decomp = decompose(config, region, values, &region.base(), &region.legs())?.0;
     // get every n elements now, which correspond to the sign bit
     decomp.get_every_n(region.legs() + 1)?;
-    decomp.reshape(values[0].dims())?;
+    if decomp.dims() != values[0].dims() { decomp.reshape(values[0].dims())?; }
 
     Ok(decomp)
 }
@@ -6943,7 +6942,7 @@ pub(crate) fn leaky_relu<F: PrimeField + TensorType + PartialOrd + std::hash::Ha
     let sign = sign(config, region, values)?;
 
     let mut unit = create_unit_tensor(sign.len());
-    unit.reshape(sign.dims())?;
+    if unit.dims() != sign.dims() { unit.reshape(sign.dims())?; }
 
     let relu_mask = equals(config, region, &[sign, unit])?;
 
