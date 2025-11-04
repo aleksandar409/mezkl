@@ -222,6 +222,13 @@ async fn gen_witness_and_prove_with_preloaded_data(
     let witness_elapsed = witness_start_time.elapsed();
     info!("Witness generation completed in {:?}", witness_elapsed);
     
+    // Enable value caching to reuse computed values from witness generation
+    // Reset synthesis pass counter and enable caching for the proving phase
+    // Halo2 will synthesize twice during proving (shape + assignment passes)
+    info!("Enabling value cache reuse for combined witness+prove optimization");
+    circuit_clone.model_mut().circuit_cache.reset_synthesis_passes();
+    circuit_clone.model_mut().circuit_cache.enable_value_reuse();
+    
     // Now use the witness for proof generation (in memory, no file I/O)
     let proof_start_time = Instant::now();
     
@@ -236,6 +243,7 @@ async fn gen_witness_and_prove_with_preloaded_data(
     let proof_split_commits: Option<ProofSplitCommit> = witness.clone().into();
     
     // Generate proof using pre-loaded PK and params
+    // Note: circuit_clone is moved here, so we can't access it after
     let mut snark = match commitment {
         Commitments::KZG => {
             match strategy {
@@ -249,7 +257,7 @@ async fn gen_witness_and_prove_with_preloaded_data(
                     EvmTranscript<_, _, _, _>,
                     EvmTranscript<_, _, _, _>,
                 >(
-                    circuit_clone,
+                    circuit_clone.clone(),
                     vec![public_inputs],
                     srs.as_ref(),
                     pk.as_ref(),
@@ -276,7 +284,7 @@ async fn gen_witness_and_prove_with_preloaded_data(
                         PoseidonTranscript<NativeLoader, _>,
                         PoseidonTranscript<NativeLoader, _>,
                     >(
-                        circuit_clone,
+                        circuit_clone.clone(),
                         vec![public_inputs],
                         srs.as_ref(),
                         pk.as_ref(),
@@ -301,6 +309,12 @@ async fn gen_witness_and_prove_with_preloaded_data(
     
     info!("Proof generation completed in {:?}", proof_elapsed);
     info!("Total witness + proof generation completed in {:?}", total_elapsed);
+    info!("Performance: witness={:?}, prove={:?}, total={:?}", 
+          witness_elapsed, proof_elapsed, total_elapsed);
+    
+    // Cleanup: disable value caching after proof generation
+    circuit_clone.model_mut().circuit_cache.disable_value_reuse();
+    circuit_clone.model_mut().circuit_cache.reset_synthesis_passes();
     
     Ok((witness, snark))
 }

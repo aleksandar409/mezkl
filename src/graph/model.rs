@@ -31,7 +31,7 @@ use halo2_proofs::{
 use halo2curves::ff::Field;
 use itertools::Itertools;
 use log::error;
-use log::{debug, /*info, */trace};
+use log::{debug, info, trace};
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -129,7 +129,7 @@ pub struct DummyPassRes {
 }
 
 /// Circuit structure cache for optimization
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct CircuitStructureCache {
     /// Cached node processing order
     pub node_order: Vec<usize>,
@@ -139,6 +139,17 @@ pub struct CircuitStructureCache {
     pub region_allocation: BTreeMap<usize, RegionInfo>,
     /// Whether cache is valid
     pub is_valid: bool,
+    /// Cached computed field element values from witness generation (for reuse during prove)
+    /// Maps node_idx -> Vec<Tensor<Fp>> of computed outputs
+    /// This avoids recomputation during proving when witness and prove are combined
+    pub cached_values: Option<BTreeMap<usize, Vec<Tensor<Fp>>>>,
+    /// Cached visibility for each cached value (maps node_idx -> Vec<Visibility>)
+    pub cached_visibility: Option<BTreeMap<usize, Vec<Visibility>>>,
+    /// Whether to use cached values during layout (enabled for combined witness+prove operations)
+    pub use_cached_values: bool,
+    /// Synthesis pass counter - Halo2 synthesizes circuits twice (0=shape pass, 1=assignment pass)
+    /// We only use cached values during the second pass to avoid conflicts with shape determination
+    pub synthesis_pass_count: usize,
 }
 
 /// Pattern information for cached circuit constraints
@@ -173,7 +184,66 @@ impl CircuitStructureCache {
             constraint_patterns: BTreeMap::new(),
             region_allocation: BTreeMap::new(),
             is_valid: false,
+            cached_values: None,
+            cached_visibility: None,
+            use_cached_values: false,
+            synthesis_pass_count: 0,
         }
+    }
+    
+    /// Clear cached values (called when model changes)
+    pub fn clear_values(&mut self) {
+        self.cached_values = None;
+        self.cached_visibility = None;
+        self.use_cached_values = false;
+        self.synthesis_pass_count = 0;
+    }
+    
+    /// Enable value caching for the next prove operation
+    pub fn enable_value_reuse(&mut self) {
+        self.use_cached_values = true;
+    }
+    
+    /// Disable value caching
+    pub fn disable_value_reuse(&mut self) {
+        self.use_cached_values = false;
+    }
+    
+    /// Check if value caching is enabled and values are available
+    /// IMPORTANT: Only returns true during the SECOND synthesis pass (pass 1+)
+    /// Halo2 synthesizes circuits twice: first for shape (pass 0), then for assignment (pass 1+)
+    /// Cached values can only be safely used during the assignment pass
+    /// Note: We check synthesis_pass_count BEFORE it's incremented in layout_nodes()
+    pub fn can_reuse_values(&self) -> bool {
+        let can_reuse = self.use_cached_values 
+            && self.cached_values.is_some() 
+            && self.synthesis_pass_count > 0;  // Pass 0 = shape (no cache), Pass 1+ = assignment (use cache)
+        
+        info!("*****Checking if can reuse cached values: use_cached_values = {}, cached_values.is_some() = {}, synthesis_pass = {}, can_reuse = {}", 
+              self.use_cached_values, self.cached_values.is_some(), self.synthesis_pass_count, can_reuse);
+        can_reuse
+    }
+    
+    /// Reset synthesis pass counter (called after proving completes or before new prove)
+    pub fn reset_synthesis_passes(&mut self) {
+        info!("Resetting synthesis pass counter from {}", self.synthesis_pass_count);
+        self.synthesis_pass_count = 0;
+    }
+    
+    /// Get current synthesis pass number (0-based: 0 = first pass, 1 = second pass, etc.)
+    pub fn current_synthesis_pass(&self) -> usize {
+        self.synthesis_pass_count
+    }
+}
+
+impl PartialEq for CircuitStructureCache {
+    fn eq(&self, other: &Self) -> bool {
+        // Compare structural elements only, exclude runtime caches
+        self.node_order == other.node_order
+            && self.constraint_patterns == other.constraint_patterns
+            && self.region_allocation == other.region_allocation
+            && self.is_valid == other.is_valid
+        // cached_values, cached_visibility, use_cached_values, and synthesis_pass_count are intentionally excluded - they're runtime optimization caches
     }
 }
 
@@ -534,7 +604,21 @@ impl Model {
     /// Invalidates the circuit cache when model changes
     pub fn invalidate_cache(&mut self) {
         self.circuit_cache.is_valid = false;
-        debug!("Circuit cache invalidated");
+        self.circuit_cache.clear_values();
+        info!("*****Circuit cache invalidated");
+    }
+    
+    /// Enable value reuse for combined witness+prove operations
+    /// Call this after witness generation and before proving to skip redundant computation
+    pub fn enable_value_reuse(&mut self) {
+        self.circuit_cache.enable_value_reuse();
+        info!("*****Value cache reuse enabled");
+    }
+    
+    /// Disable value reuse and clear cached values to free memory
+    pub fn disable_value_reuse(&mut self) {
+        self.circuit_cache.disable_value_reuse();
+        info!("*****Value cache reuse disabled");
     }
 
     /// Creates a `Model` from a specified path to an Onnx file.
@@ -1294,6 +1378,14 @@ impl Model {
         region: &mut RegionCtx<Fp>,
         results: &mut BTreeMap<usize, Vec<ValTensor<Fp>>>,
     ) -> Result<Vec<ValTensor<Fp>>, GraphError> {
+        // Track synthesis pass for cache management
+        // Halo2 calls synthesize() twice: pass 0 (shape), pass 1+ (assignment)
+        // We increment the counter at the END of this function, so:
+        // - First call: counter=0 during processing → cache NOT used (shape pass)
+        // - Second call: counter=1 during processing → cache IS used (assignment pass)
+        let current_pass = self.circuit_cache.synthesis_pass_count;
+        info!("***** STARTING SYNTHESIS PASS {} (layout_nodes) *****", current_pass);
+        
         // index over results to get original inputs
         let orig_inputs: BTreeMap<usize, _> = results
             .clone()
@@ -1348,20 +1440,63 @@ impl Model {
             // );
 
             // let start = instant::Instant::now();
+            info!("###layouting node {}, can_reuse_values = {}, cached_value = {}", idx, self.circuit_cache.can_reuse_values(), self.circuit_cache.cached_values.as_ref().and_then(|cache| cache.get(&idx)).is_some());
             match &node {
                 NodeType::Node(n) => {
-                    // let node_start = instant::Instant::now();
+                    let node_start = instant::Instant::now();
                     let res = if node.is_constant() && node.num_uses() == 1 {
-                        // info!("node {} is a constant with 1 use", n.idx);
-                        // log::debug!("node {} is a constant with 1 use", n.idx);
+                        info!(" --- 1 --- node {} is a constant with 1 use", n.idx);
                         let mut node = n.clone();
                         let c = node
                             .opkind
                             .get_mutable_constant()
                             .ok_or(GraphError::MissingConstants)?;
-                        Some(c.quantized_values.clone().try_into()?)
-                    } else {
-                        // info!("!!!!!node {} is not a constant with 1 use", n.idx);
+                        let const_result: Option<ValTensor<Fp>> = Some(c.quantized_values.clone().try_into()?);
+                        
+                        // VERIFICATION: Compare with cached value if available
+                        if self.circuit_cache.can_reuse_values() {
+                            if let Some(cached_tensors) = self.circuit_cache.cached_values.as_ref()
+                                .and_then(|cache| cache.get(&idx)) {
+                                if !cached_tensors.is_empty() && const_result.is_some() {
+                                    info!("***** VERIFYING CONSTANT node {} against cache *****", idx);
+                                    if let Some(ref real_val) = const_result {
+                                        if let Ok(real_tensor) = real_val.get_felt_evals() {
+                                            let cached_tensor = &cached_tensors[0];
+                                            
+                                            // Compare - use deref to access underlying slice
+                                            let cached_slice: &[Fp] = cached_tensor;
+                                            let real_slice: &[Fp] = &real_tensor;
+                                            
+                                            if cached_slice.len() == real_slice.len() {
+                                                let all_match = cached_slice.iter().zip(real_slice.iter()).all(|(c, r)| c == r);
+                                                if all_match {
+                                                    info!("✓✓✓ CONSTANT Node {} cache MATCHES ({} elements)", idx, cached_slice.len());
+                                                } else {
+                                                    let mismatches = cached_slice.iter().zip(real_slice.iter()).filter(|(c, r)| c != r).count();
+                                                    error!("***** CONSTANT Node {} cache MISMATCH: {}/{} values differ", idx, mismatches, cached_slice.len());
+                                                }
+                                            } else {
+                                                error!("***** CONSTANT Node {} length mismatch: cached={}, real={}", idx, cached_slice.len(), real_slice.len());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        
+                        const_result
+                    } else if false {  // TEMPORARILY DISABLED - see CACHE_VERIFICATION_FAILURE_DIAGNOSIS.md
+                        // TODO: Implement proper hint-based caching that calls layout() with cached hints
+                        // Current issue: Skipping layout() means values aren't assigned to cells
+                        // self.circuit_cache.can_reuse_values() 
+                        //    && self.circuit_cache.cached_values.as_ref()
+                        //        .and_then(|cache| cache.get(&idx)).is_some()
+                        // This path is disabled - would skip layout() which causes verification failure
+                        // See CACHE_VERIFICATION_FAILURE_DIAGNOSIS.md for details
+                        log::warn!(" --- 2 (DISABLED) --- node {} cache available but not used (requires hint-based implementation)", n.idx);
+                        
+                        
+                        // Fall through to normal path
                         config
                             .base
                             .layout(region, &values, n.opkind.clone_dyn())
@@ -1369,8 +1504,24 @@ impl Model {
                                 error!("{}", e);
                                 halo2_proofs::plonk::Error::Synthesis
                             })?
+                    } else {
+                        info!(" --- 3 --- node {} is not a constant with 1 use", n.idx);
+                        // Normal path: compute (and if in real mode, also assign & constrain)
+                        let normal_result = config
+                            .base
+                            .layout(region, &values, n.opkind.clone_dyn())
+                            .map_err(|e| {
+                                error!("{}", e);
+                                halo2_proofs::plonk::Error::Synthesis
+                            })?;
+                        
+                        // Verification disabled - root cause already identified
+                        // See CACHE_VERIFICATION_FAILURE_DIAGNOSIS.md
+                        // Issue: Cached values not assigned to cells, causing verification failure
+                        
+                        normal_result
                     };
-                    // info!("layout of {} took {:?}", idx, node_start.elapsed());
+                    info!("layout of {} took {:?}", idx, node_start.elapsed());
 
 
                     if let Some(mut vt) = res {
@@ -1516,6 +1667,12 @@ impl Model {
             })
             .collect::<Result<Vec<_>, GraphError>>()?;
 
+        // Increment synthesis pass counter after processing completes
+        // This ensures the NEXT call will see the incremented value
+        self.circuit_cache.synthesis_pass_count += 1;
+        info!("***** COMPLETED SYNTHESIS PASS {} (incremented to {}) *****", 
+              current_pass, self.circuit_cache.synthesis_pass_count);
+
         Ok(outputs)
     }
 
@@ -1587,6 +1744,65 @@ impl Model {
         // Then number of columns in the circuits
         #[cfg(all(feature = "ezkl", not(target_arch = "wasm32")))]
         region.debug_report();
+
+        // Cache computed values for potential reuse during proving
+        // For each node, extract visibility from graph structure and cache values
+        let mut cached_results: BTreeMap<usize, Vec<Tensor<Fp>>> = BTreeMap::new();
+        let mut cached_vis: BTreeMap<usize, Vec<Visibility>> = BTreeMap::new();
+        
+        for (idx, val_tensors) in results.iter() {
+            let mut tensors = Vec::new();
+            let mut visibilities = Vec::new();
+            
+            // Determine visibility from the node's position in the graph
+            let node_visibility = if self.graph.inputs.contains(idx) {
+                self.visibility.input.clone()
+            } else if self.graph.outputs.iter().any(|(out_idx, _)| out_idx == idx) {
+                self.visibility.output.clone()
+            } else {
+                Visibility::Private  // Intermediate nodes are private
+            };
+            
+            for (vt_idx, vt) in val_tensors.iter().enumerate() {
+                if let Ok(tensor) = vt.get_felt_evals() {
+                    // Reduced logging - only log on error or for first few nodes
+                    if *idx < 3 {
+                        debug!("💾 CACHING node {} tensor[{}]: shape={:?}, len={}, vis={:?}", 
+                              idx, vt_idx, tensor.dims(), tensor.len(), node_visibility);
+                    }
+                    
+                    tensors.push(tensor);
+                    visibilities.push(node_visibility.clone());
+                } else {
+                    error!("❌ Could not extract felt values for node {} tensor[{}] during caching", idx, vt_idx);
+                }
+            }
+                
+            if !tensors.is_empty() {
+                cached_results.insert(*idx, tensors);
+                cached_vis.insert(*idx, visibilities);
+            }
+        }
+        
+        // Store in circuit cache for potential reuse
+        self.circuit_cache.cached_values = Some(cached_results);
+        self.circuit_cache.cached_visibility = Some(cached_vis);
+        
+        let num_cached = self.circuit_cache.cached_values.as_ref().unwrap().len();
+        info!("*****Cached {} node values for potential reuse during proving", num_cached);
+        
+        // Log summary of what was cached
+        info!("📊 CACHE SUMMARY after witness generation:");
+        info!("  - Total nodes cached: {}", num_cached);
+        if let Some(cached) = &self.circuit_cache.cached_values {
+            let total_tensors: usize = cached.values().map(|v| v.len()).sum();
+            let total_elements: usize = cached.values()
+                .flat_map(|v| v.iter())
+                .map(|t| t.len())
+                .sum();
+            info!("  - Total tensors: {}", total_tensors);
+            info!("  - Total field elements: {}", total_elements);
+        }
 
         let outputs = outputs
             .iter()

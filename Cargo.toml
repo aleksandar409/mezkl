@@ -20,7 +20,7 @@ halo2_gadgets = { git = "https://github.com/zkonduit/halo2", branch= "ac/conditi
 halo2curves = { git = "https://github.com/privacy-scaling-explorations/halo2curves", rev = "b753a832e92d5c86c5c997327a9cf9de86a18851", features = [
     "derive_serde",
 ] }
-halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", package = "halo2_proofs", rev = "c8e8d06c8d49c6e8122addbeca0e8a3940748e6f", optional=true, features = [
+halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", package = "halo2_proofs", rev = "3749f1e4ea7d8422096cf6fd64c6d39687655fd0", optional=true, features = [
     "circuit-params", "mv-lookup"
 ] }
 #halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/mhalo2.git", package = "halo2_proofs", rev = "69d1af93ee9f80b912d6dd33c872264f608a94db", optional=true, features = [
@@ -184,7 +184,7 @@ no-banner = []
 no-update = []
 
 [patch."https://github.com/zkonduit/halo2"]
-halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", rev = "c8e8d06c8d49c6e8122addbeca0e8a3940748e6f" }
+halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/halo2_backend.git", rev = "3749f1e4ea7d8422096cf6fd64c6d39687655fd0" }
 #[patch."https://github.com/zkonduit/halo2"]
 #halo2_proofs = { git = "ssh://git@github.com/Nemanja0113/mhalo2.git", rev = "69d1af93ee9f80b912d6dd33c872264f608a94db" }
 
