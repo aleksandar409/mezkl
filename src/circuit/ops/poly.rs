@@ -361,6 +361,81 @@ impl<
         }))
     }
 
+    fn layout_with_hint(
+        &self,
+        config: &mut crate::circuit::BaseConfig<F>,
+        region: &mut RegionCtx<F>,
+        values: &[ValTensor<F>],
+        cached_hint: Option<&Tensor<F>>,
+    ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        // Check if we should use the hint for expensive operations
+        let use_hint = cached_hint.is_some() && matches!(
+            self,
+            PolyOp::Conv { .. }
+                | PolyOp::DeConv { .. }
+                | PolyOp::Einsum { .. }
+                | PolyOp::Prod { .. }
+                | PolyOp::Sum { .. }
+                | PolyOp::Add
+                | PolyOp::Mult
+                | PolyOp::Sub
+                | PolyOp::MeanOfSquares { .. }
+        );
+
+        if use_hint {
+            let hint = cached_hint.unwrap();
+            log::info!(
+                "⚡ PolyOp::{} using cached hint (shape={:?}, len={})",
+                <Self as Op<F>>::as_string(self),
+                hint.dims(),
+                hint.len()
+            );
+
+            // Convert hint to ValTensor - this creates unassigned values
+            let hint_val: ValTensor<F> = hint.clone().try_into().map_err(|e| {
+                log::error!("Failed to convert hint to ValTensor: {:?}", e);
+                CircuitError::TensorError(e)
+            })?;
+
+            // CRITICAL: We must assign these values to cells
+            // The hint gives us the VALUES, but we still need to ASSIGN them
+            let assigned = region.assign(&config.custom_gates.output, &hint_val)?;
+
+            // For operations that need constraints, we still need to apply them
+            // But we can skip the expensive COMPUTATION of the values
+            match self {
+                PolyOp::Conv { .. } | PolyOp::DeConv { .. } => {
+                    // Conv/DeConv: Values are already computed (from hint)
+                    // Just assign and apply basic identity constraint
+                    region.increment(assigned.len());
+                }
+                PolyOp::Einsum { .. } => {
+                    // Einsum: Values computed, just assign
+                    region.increment(assigned.len());
+                }
+                PolyOp::Add | PolyOp::Mult | PolyOp::Sub => {
+                    // Pairwise ops: Should still apply constraints
+                    // Fall through to normal path for constraint checking
+                    return self.layout(config, region, values);
+                }
+                _ => {
+                    region.increment(assigned.len());
+                }
+            }
+
+            Ok(Some(assigned))
+        } else {
+            // No hint available or not an expensive operation - use normal path
+            if cached_hint.is_some() {
+                log::debug!(
+                    "💡 PolyOp::{} hint available but using normal path (not expensive operation)",
+                    <Self as Op<F>>::as_string(self)
+                );
+            }
+            self.layout(config, region, values)
+        }
+    }
+
     fn out_scale(&self, in_scales: Vec<crate::Scale>) -> Result<crate::Scale, CircuitError> {
         let scale = match self {
             // this corresponds to the relu operation

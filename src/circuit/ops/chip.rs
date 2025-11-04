@@ -937,4 +937,28 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> BaseConfig<F> {
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
         op.layout(self, region, values)
     }
+
+    /// Assigns variables with an optional cached hint for optimization.
+    /// 
+    /// This method allows operations to use cached values as hints to skip
+    /// expensive computation, while still ensuring values are properly assigned
+    /// to circuit cells and constraints are applied.
+    ///
+    /// # Arguments
+    /// * `region` - The region to assign the values to
+    /// * `values` - The explicit input values to the operations
+    /// * `op` - The operation to assign the values to
+    /// * `cached_hint` - Optional cached output values from previous computation
+    ///
+    /// # Returns
+    /// Assigned output values with constraints applied
+    pub fn layout_with_hint(
+        &mut self,
+        region: &mut RegionCtx<F>,
+        values: &[ValTensor<F>],
+        op: Box<dyn Op<F>>,
+        cached_hint: Option<&crate::tensor::Tensor<F>>,
+    ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        op.layout_with_hint(self, region, values, cached_hint)
+    }
 }

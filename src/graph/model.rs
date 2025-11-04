@@ -219,8 +219,8 @@ impl CircuitStructureCache {
             && self.cached_values.is_some() 
             && self.synthesis_pass_count > 0;  // Pass 0 = shape (no cache), Pass 1+ = assignment (use cache)
         
-        info!("*****Checking if can reuse cached values: use_cached_values = {}, cached_values.is_some() = {}, synthesis_pass = {}, can_reuse = {}", 
-              self.use_cached_values, self.cached_values.is_some(), self.synthesis_pass_count, can_reuse);
+        // info!("*****Checking if can reuse cached values: use_cached_values = {}, cached_values.is_some() = {}, synthesis_pass = {}, can_reuse = {}", 
+        //       self.use_cached_values, self.cached_values.is_some(), self.synthesis_pass_count, can_reuse);
         can_reuse
     }
     
@@ -1440,7 +1440,7 @@ impl Model {
             // );
 
             // let start = instant::Instant::now();
-            info!("###layouting node {}, can_reuse_values = {}, cached_value = {}", idx, self.circuit_cache.can_reuse_values(), self.circuit_cache.cached_values.as_ref().and_then(|cache| cache.get(&idx)).is_some());
+            // info!("###layouting node {}, can_reuse_values = {}, cached_value = {}", idx, self.circuit_cache.can_reuse_values(), self.circuit_cache.cached_values.as_ref().and_then(|cache| cache.get(&idx)).is_some());
             match &node {
                 NodeType::Node(n) => {
                     let node_start = instant::Instant::now();
@@ -1485,41 +1485,32 @@ impl Model {
                         }
                         
                         const_result
-                    } else if false {  // TEMPORARILY DISABLED - see CACHE_VERIFICATION_FAILURE_DIAGNOSIS.md
-                        // TODO: Implement proper hint-based caching that calls layout() with cached hints
-                        // Current issue: Skipping layout() means values aren't assigned to cells
-                        // self.circuit_cache.can_reuse_values() 
-                        //    && self.circuit_cache.cached_values.as_ref()
-                        //        .and_then(|cache| cache.get(&idx)).is_some()
-                        // This path is disabled - would skip layout() which causes verification failure
-                        // See CACHE_VERIFICATION_FAILURE_DIAGNOSIS.md for details
-                        log::warn!(" --- 2 (DISABLED) --- node {} cache available but not used (requires hint-based implementation)", n.idx);
+                    } else {
+                        // Phase 2: Hint-based caching implementation
+                        // Get cached hint if available (for optimization)
+                        let cached_hint = if self.circuit_cache.can_reuse_values() {
+                            self.circuit_cache.cached_values.as_ref()
+                                .and_then(|cache| cache.get(&idx))
+                                .and_then(|tensors| tensors.first())
+                        } else {
+                            None
+                        };
                         
+                        if cached_hint.is_some() {
+                            info!(" --- 2 (HINT) --- node {} using cached hint for optimization", n.idx);
+                        } else {
+                            info!(" --- 3 --- node {} computing normally (no hint available)", n.idx);
+                        }
                         
-                        // Fall through to normal path
+                        // Always call layout_with_hint (with or without cached hint)
+                        // Operations can use hint to skip computation but MUST still assign & constrain
                         config
                             .base
-                            .layout(region, &values, n.opkind.clone_dyn())
+                            .layout_with_hint(region, &values, n.opkind.clone_dyn(), cached_hint)
                             .map_err(|e| {
                                 error!("{}", e);
                                 halo2_proofs::plonk::Error::Synthesis
                             })?
-                    } else {
-                        info!(" --- 3 --- node {} is not a constant with 1 use", n.idx);
-                        // Normal path: compute (and if in real mode, also assign & constrain)
-                        let normal_result = config
-                            .base
-                            .layout(region, &values, n.opkind.clone_dyn())
-                            .map_err(|e| {
-                                error!("{}", e);
-                                halo2_proofs::plonk::Error::Synthesis
-                            })?;
-                        
-                        // Verification disabled - root cause already identified
-                        // See CACHE_VERIFICATION_FAILURE_DIAGNOSIS.md
-                        // Issue: Cached values not assigned to cells, causing verification failure
-                        
-                        normal_result
                     };
                     info!("layout of {} took {:?}", idx, node_start.elapsed());
 

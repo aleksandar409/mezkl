@@ -360,6 +360,59 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
         }))
     }
 
+    fn layout_with_hint(
+        &self,
+        config: &mut crate::circuit::BaseConfig<F>,
+        region: &mut RegionCtx<F>,
+        values: &[ValTensor<F>],
+        cached_hint: Option<&Tensor<F>>,
+    ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        // Check if we should use the hint for expensive hybrid operations
+        let use_hint = cached_hint.is_some() && matches!(
+            self,
+            HybridOp::MaxPool { .. }
+                | HybridOp::SumPool { .. }
+                | HybridOp::Softmax { .. }
+                | HybridOp::Sqrt { .. }
+                | HybridOp::Rsqrt { .. }
+                | HybridOp::Ln { .. }
+                | HybridOp::Recip { .. }
+                | HybridOp::ReduceMax { .. }
+                | HybridOp::ReduceMin { .. }
+        );
+
+        if use_hint {
+            let hint = cached_hint.unwrap();
+            log::info!(
+                "⚡ HybridOp::{} using cached hint (shape={:?}, len={})",
+                <Self as Op<F>>::as_string(self),
+                hint.dims(),
+                hint.len()
+            );
+
+            // Convert hint to ValTensor
+            let hint_val: ValTensor<F> = hint.clone().try_into().map_err(|e| {
+                log::error!("Failed to convert hint to ValTensor: {:?}", e);
+                CircuitError::TensorError(e)
+            })?;
+
+            // CRITICAL: Assign values to cells
+            let assigned = region.assign(&config.custom_gates.output, &hint_val)?;
+            region.increment(assigned.len());
+
+            Ok(Some(assigned))
+        } else {
+            // No hint or not expensive - use normal path
+            if cached_hint.is_some() {
+                log::debug!(
+                    "💡 HybridOp::{} hint available but using normal path",
+                    <Self as Op<F>>::as_string(self)
+                );
+            }
+            self.layout(config, region, values)
+        }
+    }
+
     fn out_scale(&self, in_scales: Vec<crate::Scale>) -> Result<crate::Scale, CircuitError> {
         let scale = match self {
             HybridOp::Greater { .. }

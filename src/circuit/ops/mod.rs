@@ -52,6 +52,59 @@ pub trait Op<F: PrimeField + TensorType + PartialOrd + std::hash::Hash>:
         values: &[ValTensor<F>],
     ) -> Result<Option<ValTensor<F>>, CircuitError>;
 
+    /// Layouts the operation with an optional cached hint for optimization.
+    ///
+    /// This method allows operations to use cached values as hints to skip
+    /// expensive computation, while still ensuring values are properly assigned
+    /// to circuit cells and constraints are applied.
+    ///
+    /// # Arguments
+    /// * `config` - Base circuit configuration
+    /// * `region` - Circuit region for cell assignment
+    /// * `values` - Input values
+    /// * `cached_hint` - Optional cached output values from previous computation
+    ///
+    /// # Returns
+    /// Assigned output values with constraints applied
+    ///
+    /// # Implementation Notes
+    /// - If `cached_hint` is Some, operations MAY use it to skip expensive computation
+    /// - But MUST still call assignment methods to assign values to cells
+    /// - And MUST apply all required constraints
+    /// - Default implementation ignores the hint and calls regular `layout()`
+    ///
+    /// # Example
+    /// ```ignore
+    /// fn layout_with_hint(
+    ///     &self,
+    ///     config: &mut BaseConfig<F>,
+    ///     region: &mut RegionCtx<F>,
+    ///     values: &[ValTensor<F>],
+    ///     cached_hint: Option<&Tensor<F>>,
+    /// ) -> Result<Option<ValTensor<F>>, CircuitError> {
+    ///     // Use hint if available to skip expensive computation
+    ///     let computed = if let Some(hint) = cached_hint {
+    ///         hint.clone()  // Skip computation
+    ///     } else {
+    ///         self.expensive_computation(values)?  // Normal path
+    ///     };
+    ///     // CRITICAL: Always assign and constrain
+    ///     let assigned = region.assign_advice(computed)?;
+    ///     self.apply_constraints(region, assigned.clone())?;
+    ///     Ok(Some(assigned))
+    /// }
+    /// ```
+    fn layout_with_hint(
+        &self,
+        config: &mut crate::circuit::BaseConfig<F>,
+        region: &mut RegionCtx<F>,
+        values: &[ValTensor<F>],
+        _cached_hint: Option<&Tensor<F>>,
+    ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        // Default: ignore hint and use normal layout
+        self.layout(config, region, values)
+    }
+
     /// Returns the scale of the output of the operation.
     fn out_scale(&self, _: Vec<crate::Scale>) -> Result<crate::Scale, CircuitError>;
 
