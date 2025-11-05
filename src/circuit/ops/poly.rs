@@ -205,6 +205,11 @@ impl<
         region: &mut RegionCtx<F>,
         values: &[ValTensor<F>],
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        // Log operation usage for analysis
+        let op_name = <Self as Op<F>>::as_string(self);
+        let input_sizes: Vec<usize> = values.iter().map(|v| v.len()).collect();
+        log::debug!("🔧 PolyOp::{} (inputs: {:?})", op_name, input_sizes);
+        
         Ok(Some(match self {
             PolyOp::Abs => layouts::abs(config, region, values[..].try_into()?)?,
             PolyOp::Sign => layouts::sign(config, region, values[..].try_into()?)?,
@@ -368,18 +373,17 @@ impl<
         values: &[ValTensor<F>],
         cached_hint: Option<&Tensor<F>>,
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
-        // Check if we should use the hint for expensive operations
-        let use_hint = cached_hint.is_some() && matches!(
+        // OPTIMIZATION DISABLED - Even "simple" operations break constraints
+        // Root cause: layout() does MORE than just assign values:
+        //   - Calls axes_wise_op, region.apply_in_loop, etc.
+        //   - Applies complex constraint logic
+        //   - Updates region state in specific ways
+        // Skipping layout() breaks circuit structure → OOR errors
+        // Even SUM (pure reduction) caused OOR errors when optimized
+        // Conclusion: Cannot safely skip layout() for ANY operation
+        let use_hint = false && cached_hint.is_some() && matches!(
             self,
-            PolyOp::Conv { .. }
-                | PolyOp::DeConv { .. }
-                | PolyOp::Einsum { .. }
-                | PolyOp::Prod { .. }
-                | PolyOp::Sum { .. }
-                | PolyOp::Add
-                | PolyOp::Mult
-                | PolyOp::Sub
-                | PolyOp::MeanOfSquares { .. }
+            PolyOp::Sum { .. }  // Even this caused OOR!
         );
 
         if use_hint {
@@ -391,15 +395,35 @@ impl<
                 hint.len()
             );
 
+            // Clone hint and ensure it has visibility set
+            let mut hint_tensor = hint.clone();
+            if hint_tensor.visibility().is_none() {
+                // Default to Private visibility for intermediate computations
+                hint_tensor.set_visibility(&crate::graph::Visibility::Private);
+            }
+
+            // DEBUG: Log hint details for analysis
+            let hint_slice: &[F] = &hint_tensor;
+            let sample_size = std::cmp::min(3, hint_slice.len());
+            log::debug!(
+                "   Hint details: vis={:?}, sample_values[0..{}]={:?}",
+                hint_tensor.visibility(),
+                sample_size,
+                &hint_slice[..sample_size]
+            );
+
             // Convert hint to ValTensor - this creates unassigned values
-            let hint_val: ValTensor<F> = hint.clone().try_into().map_err(|e| {
+            let hint_val: ValTensor<F> = hint_tensor.try_into().map_err(|e| {
                 log::error!("Failed to convert hint to ValTensor: {:?}", e);
+                log::error!("   Operation: {}, shape: {:?}", <Self as Op<F>>::as_string(self), hint.dims());
                 CircuitError::TensorError(e)
             })?;
 
             // CRITICAL: We must assign these values to cells
             // The hint gives us the VALUES, but we still need to ASSIGN them
+            log::debug!("   Assigning hint values to circuit cells...");
             let assigned = region.assign(&config.custom_gates.output, &hint_val)?;
+            log::debug!("   ✓ Assignment successful, {} cells assigned", assigned.len());
 
             // For operations that need constraints, we still need to apply them
             // But we can skip the expensive COMPUTATION of the values

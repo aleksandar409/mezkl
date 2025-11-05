@@ -215,6 +215,11 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
         region: &mut RegionCtx<F>,
         values: &[ValTensor<F>],
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        // Log operation usage for analysis
+        let op_name = <Self as Op<F>>::as_string(self);
+        let input_sizes: Vec<usize> = values.iter().map(|v| v.len()).collect();
+        log::debug!("🔧 HybridOp::{} (inputs: {:?})", op_name, input_sizes);
+        
         Ok(Some(match self {
             HybridOp::Rsqrt {
                 input_scale,
@@ -367,19 +372,19 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
         values: &[ValTensor<F>],
         cached_hint: Option<&Tensor<F>>,
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
-        // Check if we should use the hint for expensive hybrid operations
-        let use_hint = cached_hint.is_some() && matches!(
-            self,
-            HybridOp::MaxPool { .. }
-                | HybridOp::SumPool { .. }
-                | HybridOp::Softmax { .. }
-                | HybridOp::Sqrt { .. }
-                | HybridOp::Rsqrt { .. }
-                | HybridOp::Ln { .. }
-                | HybridOp::Recip { .. }
-                | HybridOp::ReduceMax { .. }
-                | HybridOp::ReduceMin { .. }
-        );
+        // OPTIMIZATION DISABLED - Cannot safely skip layout()
+        // Root cause: ALL operations have complex constraint logic
+        // Even non-lookup operations break when layout() is skipped
+        // Conclusion: This optimization approach is not viable
+        let use_hint = false && cached_hint.is_some();
+        
+        // Log if hint is available but not used due to lookup constraints
+        if cached_hint.is_some() && !use_hint {
+            log::debug!(
+                "💡 HybridOp::{} hint available but NOT using (lookup/comparison-based)",
+                <Self as Op<F>>::as_string(self)
+            );
+        }
 
         if use_hint {
             let hint = cached_hint.unwrap();
@@ -390,14 +395,34 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Hybrid
                 hint.len()
             );
 
+            // Clone hint and ensure it has visibility set
+            let mut hint_tensor = hint.clone();
+            if hint_tensor.visibility().is_none() {
+                // Default to Private visibility for intermediate computations
+                hint_tensor.set_visibility(&crate::graph::Visibility::Private);
+            }
+
+            // DEBUG: Log hint details for analysis
+            let hint_slice: &[F] = &hint_tensor;
+            let sample_size = std::cmp::min(3, hint_slice.len());
+            log::debug!(
+                "   Hint details: vis={:?}, sample_values[0..{}]={:?}",
+                hint_tensor.visibility(),
+                sample_size,
+                &hint_slice[..sample_size]
+            );
+
             // Convert hint to ValTensor
-            let hint_val: ValTensor<F> = hint.clone().try_into().map_err(|e| {
+            let hint_val: ValTensor<F> = hint_tensor.try_into().map_err(|e| {
                 log::error!("Failed to convert hint to ValTensor: {:?}", e);
+                log::error!("   Operation: {}, shape: {:?}", <Self as Op<F>>::as_string(self), hint.dims());
                 CircuitError::TensorError(e)
             })?;
 
             // CRITICAL: Assign values to cells
+            log::debug!("   Assigning hint values to circuit cells...");
             let assigned = region.assign(&config.custom_gates.output, &hint_val)?;
+            log::debug!("   ✓ Assignment successful, {} cells assigned", assigned.len());
             region.increment(assigned.len());
 
             Ok(Some(assigned))

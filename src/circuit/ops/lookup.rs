@@ -188,6 +188,11 @@ impl<F: PrimeField + TensorType + PartialOrd + std::hash::Hash> Op<F> for Lookup
         region: &mut RegionCtx<F>,
         values: &[ValTensor<F>],
     ) -> Result<Option<ValTensor<F>>, CircuitError> {
+        // Log operation usage for analysis
+        let op_name = <Self as Op<F>>::as_string(self);
+        let input_sizes: Vec<usize> = values.iter().map(|v| v.len()).collect();
+        log::debug!("🔧 LookupOp::{} (inputs: {:?})", op_name, input_sizes);
+        
         Ok(Some(layouts::nonlinearity(
             config,
             region,
